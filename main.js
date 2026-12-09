@@ -1141,12 +1141,18 @@ function isProviderConfigured(providerId) {
 }
 
 function resolveProviderBaseUrl(provider) {
-  const preset = PROVIDER_PRESETS[provider.id];
-  let url = (provider.baseUrl || preset.defaultUrl).trim().replace(/\/$/, '');
-  if (url.includes('{accountId}')) {
-    url = url.replace('{accountId}', (provider.accountId || '').trim());
+  if (!provider) return '';
+  const preset = PROVIDER_PRESETS[provider.id] || {};
+  let rawUrl = (provider.baseUrl || preset.defaultUrl || '').trim().replace(/\/+$/, '');
+  const cleanAccountId = (provider.accountId || '').trim();
+
+  if (rawUrl.includes('{accountId}')) {
+    if (!cleanAccountId) {
+      throw new Error('Cloudflare Account ID is missing. Open Settings → Cloudflare and paste your 32-character Account ID.');
+    }
+    rawUrl = rawUrl.replace(/\{accountId\}/g, cleanAccountId);
   }
-  return url;
+  return rawUrl;
 }
 
 function estimateModelPower(id) {
@@ -4528,4 +4534,74 @@ promptInput?.addEventListener('input', updateSendButtonState);
       window.saveChats();
     }
   }
+})();
+// ============================================================================
+// CLOUDFLARE WORKERS AI URL, AUTH & ERROR DIAGNOSTIC GUARD
+// ============================================================================
+(function installCloudflareDiagnosticGuard() {
+  // Ensure Cloudflare preset retains exact Workers AI OpenAI-compatible URL & Account ID flag
+  if (typeof PROVIDER_PRESETS !== 'undefined' && PROVIDER_PRESETS.cloudflare) {
+    PROVIDER_PRESETS.cloudflare.defaultUrl = 'https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1';
+    PROVIDER_PRESETS.cloudflare.requiresAccountId = true;
+  }
+
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.includes('api.cloudflare.com/client/v4/accounts/')) {
+      return prevFetch(input, init);
+    }
+
+    // Catch unreplaced {accountId} before browser throws a network error
+    if (url.includes('%7BaccountId%7D') || url.includes('{accountId}')) {
+      throw new Error('Cloudflare Account ID is not set. Open Settings → Cloudflare and enter your Account ID.');
+    }
+
+    // Trim accidental whitespace from Authorization Bearer token
+    if (init && init.headers) {
+      const h = new Headers(init.headers);
+      const auth = h.get('Authorization');
+      if (auth) {
+        h.set('Authorization', 'Bearer ' + auth.replace(/^Bearer\s+/i, '').trim());
+      }
+      init = Object.assign({}, init, { headers: h });
+    }
+
+    // Ensure Cloudflare model IDs include @cf/ or @hf/ namespace if user entered short name
+    if (init && typeof init.body === 'string') {
+      try {
+        const bodyObj = JSON.parse(init.body);
+        if (bodyObj.model && !bodyObj.model.startsWith('@')) {
+          if (/^qwen/i.test(bodyObj.model)) {
+            bodyObj.model = `@cf/qwen/${bodyObj.model}`;
+          } else if (/^llama/i.test(bodyObj.model)) {
+            bodyObj.model = `@cf/meta/${bodyObj.model}`;
+          }
+          init = Object.assign({}, init, { body: JSON.stringify(bodyObj) });
+        }
+      } catch (_e) {}
+    }
+
+    const res = await prevFetch(input, init);
+
+    // If Cloudflare returns an error status, surface its exact JSON error code/message
+    if (!res.ok) {
+      const clone = res.clone();
+      let detail = '';
+      try {
+        const errJson = await clone.json();
+        const firstErr = errJson?.errors?.[0];
+        if (firstErr) {
+          detail = ` [Code ${firstErr.code}: ${firstErr.message}]`;
+        } else if (errJson?.error?.message) {
+          detail = ` [${errJson.error.message}]`;
+        }
+      } catch (_e) {
+        detail = ` [${(await clone.text()).slice(0, 160)}]`;
+      }
+      throw new Error(`Cloudflare HTTP ${res.status}${detail}`);
+    }
+
+    return res;
+  };
 })();
