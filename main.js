@@ -3979,13 +3979,13 @@ function syncPlusToolsUI() {
 
   if (activeModeChip) {
     if (hiveOn) {
-      activeModeChip.textContent = '🐝 Hive Mind ✕';
+      activeModeChip.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/></svg> Hive Mind ✕';
       activeModeChip.classList.remove('hidden');
     } else if (imgOn) {
-      activeModeChip.textContent = '🎨 Image Studio ✕';
+      activeModeChip.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Image Studio ✕';
       activeModeChip.classList.remove('hidden');
     } else if (musicOn) {
-      activeModeChip.textContent = '🎵 Music Studio ✕';
+      activeModeChip.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Music Studio ✕';
       activeModeChip.classList.remove('hidden');
     } else {
       activeModeChip.classList.add('hidden');
@@ -4012,10 +4012,7 @@ document.addEventListener('click', (e) => {
   }
 });
 
-menuImportFilesBtn?.addEventListener('click', () => {
-  closePlusToolsMenu();
-  visionFileInput?.click();
-});
+
 
 menuHiveToggle?.addEventListener('click', () => {
   hiveModeBtn?.click();
@@ -4240,4 +4237,126 @@ composerBoxEl?.addEventListener(
     }
     return prevFetch(input, init);
   };
+})();
+// ============================================================================
+// FIX SEND BUTTON STATE & USER-ACTIVATION FILE CHOOSER
+// ============================================================================
+function updateSendButtonState() {
+  if (!sendBtn) return;
+  if (typeof abortController !== 'undefined' && abortController) {
+    sendBtn.disabled = false;
+    return;
+  }
+  const hasText = Boolean(promptInput && promptInput.value.trim().length > 0);
+  const hasImages = Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0;
+  const hasFiles = Array.isArray(pendingFileAttachments) && pendingFileAttachments.length > 0;
+  sendBtn.disabled = !(hasText || hasImages || hasFiles);
+}
+
+promptInput?.addEventListener('input', updateSendButtonState);
+
+// Re-bind menuImportFilesBtn cleanly with direct synchronous user activation
+(function bindSingleFileImporterTrigger() {
+  const btn = document.getElementById('menuImportFilesBtn');
+  if (!btn) return;
+  const cleanBtn = btn.cloneNode(true);
+  btn.parentNode.replaceChild(cleanBtn, btn);
+  cleanBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closePlusToolsMenu();
+    const inputEl = document.getElementById('visionFileInput');
+    if (inputEl) inputEl.click();
+  });
+})();
+
+// ============================================================================
+// SMART SCROLLING DURING GENERATION + FLOATING SCROLL-TO-BOTTOM ARROW
+// ============================================================================
+(function installSmartScrollController() {
+  const scrollContainer =
+    document.getElementById('chatContainer') ||
+    document.querySelector('.chat-container') ||
+    messagesList?.parentElement;
+  const scrollBtn = document.getElementById('scrollToBottomBtn');
+  if (!scrollContainer) return;
+
+  let userPinnedBottom = true;
+  const BOTTOM_THRESHOLD_PX = 90;
+
+  function isNearBottom() {
+    const distanceFromBottom =
+      scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight;
+    return distanceFromBottom <= BOTTOM_THRESHOLD_PX;
+  }
+
+  function refreshScrollArrowVisibility() {
+    if (!scrollBtn) return;
+    const hasOverflow = scrollContainer.scrollHeight > scrollContainer.clientHeight + 120;
+    if (hasOverflow && !isNearBottom()) {
+      scrollBtn.classList.remove('hidden');
+    } else {
+      scrollBtn.classList.add('hidden');
+    }
+  }
+
+  scrollContainer.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.deltaY < 0) {
+        userPinnedBottom = false;
+      }
+    },
+    { passive: true }
+  );
+
+  scrollContainer.addEventListener(
+    'touchmove',
+    () => {
+      if (!isNearBottom()) {
+        userPinnedBottom = false;
+      }
+    },
+    { passive: true }
+  );
+
+  scrollContainer.addEventListener(
+    'scroll',
+    () => {
+      if (isNearBottom()) {
+        userPinnedBottom = true;
+      } else {
+        userPinnedBottom = false;
+      }
+      refreshScrollArrowVisibility();
+    },
+    { passive: true }
+  );
+
+  scrollBtn?.addEventListener('click', () => {
+    userPinnedBottom = true;
+    scrollContainer.scrollTo({
+      top: scrollContainer.scrollHeight,
+      behavior: 'smooth',
+    });
+    setTimeout(refreshScrollArrowVisibility, 250);
+  });
+
+  window.scrollToBottom = function (force = false) {
+    if (force) {
+      userPinnedBottom = true;
+    }
+    if (userPinnedBottom) {
+      scrollContainer.scrollTop = scrollContainer.scrollHeight;
+    }
+    refreshScrollArrowVisibility();
+  };
+
+  promptInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      userPinnedBottom = true;
+    }
+  });
+  sendBtn?.addEventListener('click', () => {
+    userPinnedBottom = true;
+  });
 })();
