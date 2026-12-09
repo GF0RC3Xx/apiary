@@ -55,6 +55,7 @@ const PROVIDER_PRESETS = {
       { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B Fast', cost: 0, priceLabel: 'Free (10K Neurons)', power: 85, enabled: true },
       { id: '@cf/qwen/qwq-32b', label: 'QwQ 32B Reasoning', cost: 0, priceLabel: 'Free (10K Neurons)', power: 84, enabled: true },
       { id: '@cf/google/gemma-3-12b-it', label: 'Gemma 3 12B IT', cost: 0, priceLabel: 'Free (10K Neurons)', power: 78, enabled: true },
+      { id: '@cf/black-forest-labs/flux-1-schnell', label: 'FLUX.1 Schnell (Cloudflare)', cost: 0, priceLabel: 'Free (10K Neurons)', power: 86, enabled: false },
     ],
   },
   openrouter: {
@@ -137,6 +138,7 @@ const PROVIDER_PRESETS = {
     starterModels: [
       { id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo-Free', label: 'Llama 3.3 70B Turbo Free', cost: 0, priceLabel: 'Free', power: 85, enabled: true },
       { id: 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B-free', label: 'DeepSeek R1 70B Free', cost: 0, priceLabel: 'Free', power: 86, enabled: true },
+      { id: 'black-forest-labs/FLUX.1-schnell-Free', label: 'FLUX.1 Schnell Free (Together)', cost: 0, priceLabel: 'Free', power: 86, enabled: false },
     ],
   },
   fireworks: {
@@ -146,6 +148,28 @@ const PROVIDER_PRESETS = {
     placeholder: 'fw_...',
     starterModels: [
       { id: 'accounts/fireworks/models/llama-v3p3-70b-instruct', label: 'Llama 3.3 70B (Fireworks)', cost: 0.9, priceLabel: '~$0.90/1M', power: 85, enabled: true },
+    ],
+  },
+  pollinations: {
+    id: 'pollinations',
+    name: 'Pollinations (Free)',
+    defaultUrl: 'https://image.pollinations.ai',
+    noKeyRequired: true,
+    placeholder: 'No API key required — works out of the box!',
+    starterModels: [
+      { id: 'pollinations/flux', label: 'FLUX (Pollinations Free)', cost: 0, priceLabel: 'Free (No Key)', power: 86, enabled: false },
+      { id: 'pollinations/flux-realism', label: 'FLUX Realism (Pollinations)', cost: 0, priceLabel: 'Free (No Key)', power: 87, enabled: false },
+      { id: 'pollinations/turbo', label: 'SDXL Turbo (Pollinations)', cost: 0, priceLabel: 'Free (No Key)', power: 80, enabled: false },
+    ],
+  },
+  huggingface: {
+    id: 'huggingface',
+    name: 'Hugging Face',
+    defaultUrl: 'https://router.huggingface.co/hf-inference/v1',
+    placeholder: 'hf_...',
+    starterModels: [
+      { id: 'black-forest-labs/FLUX.1-schnell', label: 'FLUX.1 Schnell (HF Free)', cost: 0, priceLabel: 'Free', power: 86, enabled: false },
+      { id: 'stabilityai/stable-diffusion-xl-base-1.0', label: 'SDXL Base 1.0 (HF Free)', cost: 0, priceLabel: 'Free', power: 82, enabled: false },
     ],
   },
   custom: {
@@ -198,7 +222,7 @@ const MODALITY_RULES = [
     icon: '🎨',
     badge: 'Image / Vision',
     isChat: false,
-    keywords: ['nvclip', 'flux', 'stable-diffusion', 'sdxl', 'imagen', 'dall-e', 'midjourney', 'cosmos-predict', 'diffusion', 'lucid', 'phoenix', 'dreamshaper'],
+    keywords: ['flux', 'stable-diffusion', 'sdxl', 'imagen', 'dall-e', 'midjourney', 'cosmos-predict', 'diffusion', 'lucid', 'phoenix', 'dreamshaper'],
     warning:
       'is an Image / Visual Embedding model, not a text chat LLM. It may reject plain chat prompts or return empty text.',
   },
@@ -235,7 +259,7 @@ const MODALITY_RULES = [
     badge: 'Utility / Router',
     isChat: false,
     keywords: [
-      'embed',
+      'nvclip', 'embed',
       'bge-',
       'rerank',
       'reranker',
@@ -363,6 +387,21 @@ function loadCatalogState() {
         }
       });
       ['cerebras', 'sambanova', 'together', 'fireworks'].forEach((pid) => {
+        PROVIDER_PRESETS[pid]?.starterModels.forEach((m) => {
+          if (!existingKeys.has(`${pid}::${m.id}`)) {
+            migrated.push({
+              providerId: pid,
+              id: m.id,
+              label: m.label,
+              cost: m.cost,
+              priceLabel: m.priceLabel,
+              power: m.power,
+              enabled: m.enabled,
+            });
+          }
+        });
+      });
+      ['pollinations', 'huggingface', 'together', 'cloudflare'].forEach((pid) => {
         PROVIDER_PRESETS[pid]?.starterModels.forEach((m) => {
           if (!existingKeys.has(`${pid}::${m.id}`)) {
             migrated.push({
@@ -1042,7 +1081,7 @@ function isProviderConfigured(providerId) {
   const prov = providers[providerId];
   const preset = PROVIDER_PRESETS[providerId];
   if (!prov || !preset) return false;
-  if (providerId === 'custom') return true;
+  if (providerId === 'custom' || preset.noKeyRequired) return true;
   if (!prov.apiKey?.trim()) return false;
   if (preset.requiresAccountId && !prov.accountId?.trim()) return false;
   return true;
@@ -3068,22 +3107,98 @@ sendBtn.addEventListener(
   true
 );
 
+async function callSingleImageProvider(imgModelObj, craftedPrompt, signal) {
+  const imgProvider = providers[imgModelObj.providerId];
+  const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
+
+  // Native Pollinations.ai keyless browser-safe image endpoint
+  if (imgModelObj.providerId === 'pollinations') {
+    const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'flux';
+    const seed = Math.floor(Math.random() * 1000000);
+    const url = `${imgBaseUrl}/prompt/${encodeURIComponent(craftedPrompt)}?model=${encodeURIComponent(modelSlug)}&width=1024&height=1024&seed=${seed}&nologo=true`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`Pollinations HTTP ${res.status}`);
+    const blob = await res.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Failed to read image blob'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // Hugging Face Inference direct binary image endpoint
+  if (imgModelObj.providerId === 'huggingface') {
+    const hfUrl = `https://router.huggingface.co/hf-inference/models/${imgModelObj.id}`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (imgProvider.apiKey?.trim()) headers.Authorization = `Bearer ${imgProvider.apiKey.trim()}`;
+    const res = await fetch(hfUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ inputs: craftedPrompt }),
+      signal,
+    });
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`Hugging Face HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+    }
+    const blob = await res.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Failed to read HF image blob'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // OpenAI-compatible /images/generations (Together AI, OpenAI, Custom, etc.)
+  const imgHeaders = { 'Content-Type': 'application/json' };
+  if (imgProvider.apiKey?.trim()) imgHeaders.Authorization = `Bearer ${imgProvider.apiKey.trim()}`;
+
+  const imgRes = await fetch(`${imgBaseUrl}/images/generations`, {
+    method: 'POST',
+    headers: imgHeaders,
+    body: JSON.stringify({
+      model: imgModelObj.id,
+      prompt: craftedPrompt,
+      n: 1,
+      size: '1024x1024',
+      response_format: 'b64_json',
+    }),
+    signal,
+  });
+
+  if (!imgRes.ok) {
+    const errTxt = await imgRes.text();
+    throw new Error(`${imgProvider.name} HTTP ${imgRes.status}: ${errTxt.slice(0, 140)}`);
+  }
+
+  const imgData = await imgRes.json();
+  const firstItem = imgData?.data?.[0] || imgData?.result || imgData;
+  if (firstItem?.b64_json) return `data:image/png;base64,${firstItem.b64_json}`;
+  if (firstItem?.image) {
+    return firstItem.image.startsWith('data:') ? firstItem.image : `data:image/png;base64,${firstItem.image}`;
+  }
+  if (firstItem?.url) return firstItem.url;
+  throw new Error(`${imgProvider.name} returned no image payload.`);
+}
+
 async function sendImageGenMessage() {
   const userIdea = promptInput.value.trim();
   if (!userIdea) return;
 
   populateImageModelSelect();
-  const imgEntryKey = imageModelSelect?.value;
-  const imgModelObj = getSavedImageModels().find((m) => getEntryKey(m) === imgEntryKey);
+  const allImgModels = getSavedImageModels();
+  const selectedKey = imageModelSelect?.value;
+  const primaryModel = allImgModels.find((m) => getEntryKey(m) === selectedKey) || allImgModels[0];
 
-  if (!imgModelObj) {
-    alert('No saved image generation model found on a connected provider.\n\nOpen Settings → add an image model ID (such as black-forest-labs/FLUX.1-schnell or @cf/black-forest-labs/flux-1-schnell) to one of your connected APIs.');
+  if (!primaryModel) {
+    alert('No saved image generation models found.');
     return;
   }
 
   const chatModelObj = getSelectedModelObj();
   const chatProvider = providers[chatModelObj.providerId];
-  const imgProvider = providers[imgModelObj.providerId];
 
   if (!isProviderConfigured(chatModelObj.providerId)) {
     alert(`Configure your API key for ${chatProvider.name} first so it can craft the image prompt.`);
@@ -3111,10 +3226,12 @@ async function sendImageGenMessage() {
   autoResizeTextarea();
   setGeneratingState(true);
 
-  const metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎨 ${imgProvider.name} (${imgModelObj.label})`;
+  const primaryProvName = PROVIDER_PRESETS[primaryModel.providerId]?.name || primaryModel.providerId;
+  let metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎨 ${primaryProvName} (${primaryModel.label})`;
   const expectedAiIndex = currentChat.messages.length;
   const aiRowObj = appendMessageDOM('assistant', 'Step 1/2: Crafting detailed image prompt...', metaDisplay, false, [], expectedAiIndex);
   const aiContentEl = aiRowObj.contentEl;
+  const aiMetaEl = aiRowObj.metaEl;
 
   abortController = new AbortController();
 
@@ -3124,7 +3241,7 @@ async function sendImageGenMessage() {
     if (chatProvider.apiKey?.trim()) chatHeaders.Authorization = `Bearer ${chatProvider.apiKey.trim()}`;
 
     const memoryHint = userMemories.length > 0
-      ? `\nRelevant user/character memory context (use only if relevant to the request):\n${userMemories.map((m) => `- ${m.text}`).join('\n')}`
+      ? `\nRelevant user/character memory context (use only if relevant):\n${userMemories.map((m) => `- ${m.text}`).join('\n')}`
       : '';
 
     const promptCraftRes = await fetch(`${chatBaseUrl}/chat/completions`, {
@@ -3156,50 +3273,45 @@ async function sendImageGenMessage() {
     const craftedPrompt =
       craftData?.choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || userIdea;
 
-    aiContentEl.innerHTML = renderBasicMarkdown(
-      `Step 2/2: Generating image with **${imgModelObj.label}**...\n\n> *${craftedPrompt}*`
-    );
-    scrollToBottom();
+    // Build ordered fallback queue: primary selected model first, then other configured image backups
+    const fallbackQueue = [
+      primaryModel,
+      ...allImgModels.filter((m) => getEntryKey(m) !== getEntryKey(primaryModel)),
+    ];
 
-    const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
-    const imgHeaders = { 'Content-Type': 'application/json' };
-    if (imgProvider.apiKey?.trim()) imgHeaders.Authorization = `Bearer ${imgProvider.apiKey.trim()}`;
-
-    const imgRes = await fetch(`${imgBaseUrl}/images/generations`, {
-      method: 'POST',
-      headers: imgHeaders,
-      body: JSON.stringify({
-        model: imgModelObj.id,
-        prompt: craftedPrompt,
-        n: 1,
-        size: '1024x1024',
-        response_format: 'b64_json',
-      }),
-      signal: abortController.signal,
-    });
-
-    if (!imgRes.ok) {
-      const errTxt = await imgRes.text();
-      throw new Error(`Image API error (HTTP ${imgRes.status}): ${errTxt.slice(0, 180)}`);
-    }
-
-    const imgData = await imgRes.json();
-    const firstItem = imgData?.data?.[0] || imgData?.result || imgData;
     let finalImageSrc = '';
+    let usedModel = primaryModel;
+    const errors = [];
 
-    if (firstItem?.b64_json) {
-      finalImageSrc = `data:image/png;base64,${firstItem.b64_json}`;
-    } else if (firstItem?.image) {
-      finalImageSrc = firstItem.image.startsWith('data:')
-        ? firstItem.image
-        : `data:image/png;base64,${firstItem.image}`;
-    } else if (firstItem?.url) {
-      finalImageSrc = firstItem.url;
+    for (let i = 0; i < fallbackQueue.length; i++) {
+      const candidate = fallbackQueue[i];
+      const candProvName = PROVIDER_PRESETS[candidate.providerId]?.name || candidate.providerId;
+      const attemptLabel = i === 0
+        ? `Step 2/2: Generating image with **${candidate.label}** (${candProvName})...`
+        : `Primary failed (${errors[errors.length - 1]}). Trying backup **${candidate.label}** (${candProvName})...`;
+
+      aiContentEl.innerHTML = renderBasicMarkdown(`${attemptLabel}\n\n> *${craftedPrompt}*`);
+      scrollToBottom();
+
+      try {
+        finalImageSrc = await callSingleImageProvider(candidate, craftedPrompt, abortController.signal);
+        if (finalImageSrc) {
+          usedModel = candidate;
+          break;
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        errors.push(`${candProvName}: ${err.message}`);
+      }
     }
 
     if (!finalImageSrc) {
-      throw new Error('Provider returned no image data (expected b64_json or url).');
+      throw new Error(`All image providers failed:\n${errors.join(' | ')}`);
     }
+
+    const usedProvName = PROVIDER_PRESETS[usedModel.providerId]?.name || usedModel.providerId;
+    metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎨 ${usedProvName} (${usedModel.label})`;
+    if (aiMetaEl) aiMetaEl.textContent = metaDisplay;
 
     const storedMarkdown = `[GEN_IMAGE:${finalImageSrc}|${craftedPrompt.replace(/\|/g, '-').replace(/\]/g, ')')}]`;
     aiContentEl.innerHTML = renderBasicMarkdown(storedMarkdown);
