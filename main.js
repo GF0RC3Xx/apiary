@@ -4777,3 +4777,123 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 })();
+// ============================================================================
+// PUTER.JS RELIABILITY UPGRADE (Keyless Auth, Live Models & Reload-Safe Images)
+// ============================================================================
+(function installPuterReliabilityUpgrade() {
+  // 1. Ensure isProviderConfigured() always treats keyless providers (Puter) as connected
+  if (typeof window.isProviderConfigured === 'function') {
+    const origIsConfigured = window.isProviderConfigured;
+    window.isProviderConfigured = function (providerId) {
+      if (typeof PROVIDER_PRESETS !== 'undefined' && PROVIDER_PRESETS[providerId]?.noKeyRequired) {
+        return true;
+      }
+      return origIsConfigured(providerId);
+    };
+  }
+
+  // 2. Helper to ensure user is signed into Puter before making AI calls
+  async function ensurePuterSignedIn() {
+    if (!window.puter) {
+      throw new Error('Puter.js SDK did not load. Check if an ad-blocker is blocking js.puter.com.');
+    }
+    if (window.puter.auth && typeof window.puter.auth.isSignedIn === 'function') {
+      if (!window.puter.auth.isSignedIn()) {
+        await window.puter.auth.signIn();
+      }
+    }
+  }
+
+  // 3. Convert any HTMLImageElement / blob: URL from puter.ai.txt2img into reload-safe base64
+  async function imageElementToDataUrl(imgEl) {
+    if (!imgEl || !imgEl.src) throw new Error('Puter returned no image.');
+    if (imgEl.src.startsWith('data:')) return imgEl.src;
+
+    await new Promise((resolve, reject) => {
+      if (imgEl.complete && imgEl.naturalWidth > 0) return resolve();
+      imgEl.onload = () => resolve();
+      imgEl.onerror = () => reject(new Error('Failed to load Puter generated image.'));
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = imgEl.naturalWidth || 1024;
+    canvas.height = imgEl.naturalHeight || 1024;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(imgEl, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  // 4. Upgrade Puter fetch bridge & image generator with auth check + error surfacing
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.startsWith('https://puter.local/v1')) {
+      return prevFetch(input, init);
+    }
+
+    try {
+      await ensurePuterSignedIn();
+
+      if (url.endsWith('/models')) {
+        let modelList = [];
+        if (window.puter.ai && typeof window.puter.ai.listModels === 'function') {
+          const live = await window.puter.ai.listModels();
+          if (Array.isArray(live)) {
+            modelList = live.map((m) => ({ id: typeof m === 'string' ? m : m.id || m.name })).filter((m) => m.id);
+          }
+        }
+        if (modelList.length === 0) {
+          modelList = [
+            { id: 'gpt-4o-mini' },
+            { id: 'gpt-4o' },
+            { id: 'claude-sonnet-4' },
+            { id: 'gemini-2.5-flash' },
+            { id: 'deepseek-chat' },
+          ];
+        }
+        return new Response(JSON.stringify({ data: modelList }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (url.endsWith('/chat/completions')) {
+        const payload = init.body ? JSON.parse(init.body) : {};
+        const messages = Array.isArray(payload.messages) ? payload.messages : [];
+        const modelToUse = payload.model || 'gpt-4o-mini';
+
+        const resp = await window.puter.ai.chat(messages, { model: modelToUse });
+
+        let text = '';
+        if (typeof resp === 'string') {
+          text = resp;
+        } else if (Array.isArray(resp?.message?.content)) {
+          text = resp.message.content.map((c) => c.text || '').join('');
+        } else {
+          text = resp?.message?.content || resp?.text || JSON.stringify(resp);
+        }
+
+        return new Response(
+          JSON.stringify({ choices: [{ message: { role: 'assistant', content: text } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    } catch (err) {
+      const msg = err?.message || err?.error || String(err);
+      return new Response(
+        JSON.stringify({ error: { message: `Puter.js: ${msg}` } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return prevFetch(input, init);
+  };
+
+  // Expose helper globally for Image Studio
+  window.generatePuterBase64Image = async function (prompt, modelSlug) {
+    await ensurePuterSignedIn();
+    const opts = modelSlug && modelSlug !== 'flux' ? { model: modelSlug } : {};
+    const imgEl = await window.puter.ai.txt2img(prompt, opts);
+    return await imageElementToDataUrl(imgEl);
+  };
+})();
