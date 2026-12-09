@@ -138,7 +138,7 @@
 
         <div class="composer-box">
           <div id="visionPreviewStrip" class="vision-preview-strip hidden"></div>
-          <input type="file" id="visionFileInput" accept="image/*" multiple class="hidden" />
+          <input type="file" id="visionFileInput" accept="image/*,.pdf,.js,.jsx,.ts,.tsx,.html,.htm,.css,.scss,.json,.md,.txt,.csv,.py,.ps1,.sh,.bat,.yaml,.yml,.xml,.sql,.java,.c,.cpp,.h,.rs,.go,.php,.rb" multiple class="hidden" />
           <textarea
             id="promptInput"
             rows="1"
@@ -164,45 +164,70 @@
                 </div>
               </div>
 
-              <!-- Hive Mind Toggle Pill -->
-              <button
-                type="button"
-                class="header-hive-pill"
-                id="hiveModeBtn"
-                title="Toggle side-by-side multi-model comparison"
-              >
-                🐝 Hive Mind: Off
-              </button>
+              <!-- Compact '+' Tools Popover -->
+              <div class="plus-tools-wrapper" id="plusToolsWrapper">
+                <button
+                  type="button"
+                  class="plus-tools-btn"
+                  id="plusToolsBtn"
+                  title="Modes & File Import (Hive Mind, Image Gen, Music Gen, Files/PDF/Images)"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                </button>
 
-              <!-- Image Generation Mode Pill -->
-              <button
-                type="button"
-                class="header-hive-pill"
-                id="imageGenModeBtn"
-                title="Use your active chat LLM to craft a rich prompt and generate an image with a saved image model"
-              >
-                🎨 Image Gen: Off
-              </button>
+                <div class="plus-tools-menu hidden" id="plusToolsMenu" role="menu">
+                  <button type="button" class="plus-menu-item" id="menuImportFilesBtn" role="menuitem">
+                    <span class="plus-item-icon">📎</span>
+                    <div class="plus-item-info">
+                      <span class="plus-item-title">Attach Files &amp; Images</span>
+                      <span class="plus-item-sub">Images (Vision), .pdf, .js, .html, .css, .json, .md</span>
+                    </div>
+                  </button>
 
-              <!-- Music Generation Mode Pill -->
-              <button
-                type="button"
-                class="header-hive-pill"
-                id="musicGenModeBtn"
-                title="Use your active chat LLM to compose a musical prompt and generate audio with a saved music model"
-              >
-                🎵 Music Gen: Off
-              </button>
+                  <div class="plus-menu-divider"></div>
 
-              <!-- Vision Image Upload Button -->
-              <button
-                type="button"
-                class="header-hive-pill"
-                id="attachImageBtn"
-                title="Attach an image for vision models (or paste / drag & drop onto the chatbox)"
-              >
-                📎 Image
-              </button>
+                  <button type="button" class="plus-menu-item" id="menuHiveToggle" role="menuitem">
+                    <span class="plus-item-icon">🐝</span>
+                    <div class="plus-item-info">
+                      <span class="plus-item-title">Hive Mind Fan-Out</span>
+                      <span class="plus-item-sub">Compare 2–4 models side-by-side</span>
+                    </div>
+                    <span class="plus-item-badge" id="menuHiveState">Off</span>
+                  </button>
+
+                  <button type="button" class="plus-menu-item" id="menuImageGenToggle" role="menuitem">
+                    <span class="plus-item-icon">🎨</span>
+                    <div class="plus-item-info">
+                      <span class="plus-item-title">Image Studio</span>
+                      <span class="plus-item-sub">Chat model crafts prompt → Image model</span>
+                    </div>
+                    <span class="plus-item-badge" id="menuImageGenState">Off</span>
+                  </button>
+
+                  <button type="button" class="plus-menu-item" id="menuMusicGenToggle" role="menuitem">
+                    <span class="plus-item-icon">🎵</span>
+                    <div class="plus-item-info">
+                      <span class="plus-item-title">Music Studio</span>
+                      <span class="plus-item-sub">Chat model composes prompt → Audio model</span>
+                    </div>
+                    <span class="plus-item-badge" id="menuMusicGenState">Off</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Active Mode Indicator Chip (shown only when a mode is enabled) -->
+              <button type="button" class="active-mode-chip hidden" id="activeModeChip" title="Click to turn off active mode"></button>
+
+              <!-- Hidden state-synced buttons for backward compatibility -->
+              <button type="button" id="hiveModeBtn" class="hidden">🐝 Hive Mind: Off</button>
+              <button type="button" id="imageGenModeBtn" class="hidden">🎨 Image Gen: Off</button>
+              <button type="button" id="musicGenModeBtn" class="hidden">🎵 Music Gen: Off</button>
+              <button type="button" id="attachImageBtn" class="hidden">📎 Image</button>
             </div>
 
             <!-- Send / Stop Button -->
@@ -368,6 +393,7 @@
   </div>
 
   <script src="https://js.puter.com/v2/"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

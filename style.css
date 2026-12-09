@@ -1785,3 +1785,154 @@ body {
   height: 38px;
   border-radius: 8px;
 }
+/* Compact Plus Tools Menu */
+.plus-tools-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.plus-tools-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.plus-tools-btn:hover,
+.plus-tools-btn.open {
+  background: rgba(138, 180, 248, 0.14);
+  border-color: rgba(138, 180, 248, 0.45);
+}
+
+.plus-tools-btn.open svg {
+  transform: rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+.plus-tools-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 285px;
+  background: #1e1f20;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 6px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plus-tools-menu.hidden {
+  display: none;
+}
+
+.plus-menu-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 11px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.plus-menu-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.plus-item-icon {
+  font-size: 1.05rem;
+  width: 24px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.plus-item-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.plus-item-title {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.plus-item-sub {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plus-item-badge {
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.plus-item-badge.on {
+  background: rgba(138, 180, 248, 0.22);
+  color: #8ab4f8;
+}
+
+.plus-menu-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 4px 6px;
+}
+
+.active-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 500;
+  background: rgba(138, 180, 248, 0.16);
+  color: #a8c7fa;
+  border: 1px solid rgba(138, 180, 248, 0.35);
+  cursor: pointer;
+}
+
+.active-mode-chip.hidden {
+  display: none;
+}
+
+.file-thumb-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  background: rgba(138, 180, 248, 0.14);
+  color: #8ab4f8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}

@@ -3934,3 +3934,310 @@ async function sendMusicGenMessage() {
     scrollToBottom();
   }
 }
+// ============================================================================
+// COMPACT '+' TOOLS MENU & ALL-IN-ONE FILE / PDF / CODE / IMAGE IMPORTER
+// ============================================================================
+let pendingFileAttachments = []; // [{ name, ext, content, sizeLabel }]
+
+const plusToolsBtn = document.getElementById('plusToolsBtn');
+const plusToolsMenu = document.getElementById('plusToolsMenu');
+const plusToolsWrapper = document.getElementById('plusToolsWrapper');
+const activeModeChip = document.getElementById('activeModeChip');
+
+const menuImportFilesBtn = document.getElementById('menuImportFilesBtn');
+const menuHiveToggle = document.getElementById('menuHiveToggle');
+const menuImageGenToggle = document.getElementById('menuImageGenToggle');
+const menuMusicGenToggle = document.getElementById('menuMusicGenToggle');
+
+const menuHiveState = document.getElementById('menuHiveState');
+const menuImageGenState = document.getElementById('menuImageGenState');
+const menuMusicGenState = document.getElementById('menuMusicGenState');
+
+function closePlusToolsMenu() {
+  plusToolsMenu?.classList.add('hidden');
+  plusToolsBtn?.classList.remove('open');
+  plusToolsBtn?.setAttribute('aria-expanded', 'false');
+}
+
+function syncPlusToolsUI() {
+  const hiveOn = Boolean(typeof hiveModeActive !== 'undefined' && hiveModeActive);
+  const imgOn = Boolean(typeof imageGenModeActive !== 'undefined' && imageGenModeActive);
+  const musicOn = Boolean(typeof musicGenModeActive !== 'undefined' && musicGenModeActive);
+
+  if (menuHiveState) {
+    menuHiveState.textContent = hiveOn ? 'On' : 'Off';
+    menuHiveState.classList.toggle('on', hiveOn);
+  }
+  if (menuImageGenState) {
+    menuImageGenState.textContent = imgOn ? 'On' : 'Off';
+    menuImageGenState.classList.toggle('on', imgOn);
+  }
+  if (menuMusicGenState) {
+    menuMusicGenState.textContent = musicOn ? 'On' : 'Off';
+    menuMusicGenState.classList.toggle('on', musicOn);
+  }
+
+  if (activeModeChip) {
+    if (hiveOn) {
+      activeModeChip.textContent = '🐝 Hive Mind ✕';
+      activeModeChip.classList.remove('hidden');
+    } else if (imgOn) {
+      activeModeChip.textContent = '🎨 Image Studio ✕';
+      activeModeChip.classList.remove('hidden');
+    } else if (musicOn) {
+      activeModeChip.textContent = '🎵 Music Studio ✕';
+      activeModeChip.classList.remove('hidden');
+    } else {
+      activeModeChip.classList.add('hidden');
+    }
+  }
+}
+
+plusToolsBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = !plusToolsMenu.classList.contains('hidden');
+  if (isOpen) {
+    closePlusToolsMenu();
+  } else {
+    syncPlusToolsUI();
+    plusToolsMenu.classList.remove('hidden');
+    plusToolsBtn.classList.add('open');
+    plusToolsBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (plusToolsWrapper && !plusToolsWrapper.contains(e.target)) {
+    closePlusToolsMenu();
+  }
+});
+
+menuImportFilesBtn?.addEventListener('click', () => {
+  closePlusToolsMenu();
+  visionFileInput?.click();
+});
+
+menuHiveToggle?.addEventListener('click', () => {
+  hiveModeBtn?.click();
+  syncPlusToolsUI();
+  closePlusToolsMenu();
+});
+
+menuImageGenToggle?.addEventListener('click', () => {
+  imageGenModeBtn?.click();
+  syncPlusToolsUI();
+  closePlusToolsMenu();
+});
+
+menuMusicGenToggle?.addEventListener('click', () => {
+  musicGenModeBtn?.click();
+  syncPlusToolsUI();
+  closePlusToolsMenu();
+});
+
+activeModeChip?.addEventListener('click', () => {
+  if (typeof hiveModeActive !== 'undefined' && hiveModeActive) hiveModeBtn?.click();
+  if (typeof imageGenModeActive !== 'undefined' && imageGenModeActive) imageGenModeBtn?.click();
+  if (typeof musicGenModeActive !== 'undefined' && musicGenModeActive) musicGenModeBtn?.click();
+  syncPlusToolsUI();
+});
+
+// Extract text from .pdf files in the browser using PDF.js
+async function extractTextFromPdfFile(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  if (window.pdfjsLib) {
+    if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pageTexts = [];
+    const maxPages = Math.min(pdf.numPages, 30);
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      const str = tc.items.map((it) => it.str).join(' ');
+      if (str.trim()) pageTexts.push(`[Page ${p}]\n${str.trim()}`);
+    }
+    if (pdf.numPages > maxPages) {
+      pageTexts.push(`\n[...Truncated after ${maxPages} of ${pdf.numPages} pages...]`);
+    }
+    return pageTexts.join('\n\n') || '(No extractable text found in PDF)';
+  }
+  throw new Error('PDF.js library did not load — check internet connection and refresh.');
+}
+
+function renderAllAttachmentsStrip() {
+  if (!visionPreviewStrip) return;
+  const totalCount = pendingVisionAttachments.length + pendingFileAttachments.length;
+  if (totalCount === 0) {
+    visionPreviewStrip.innerHTML = '';
+    visionPreviewStrip.classList.add('hidden');
+    return;
+  }
+
+  visionPreviewStrip.classList.remove('hidden');
+  const imgCards = pendingVisionAttachments
+    .map(
+      (att, idx) =>
+        `<div class="vision-thumb-card">` +
+          `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" />` +
+          `<span class="vision-thumb-meta">${escapeHtml(att.name)}</span>` +
+          `<button type="button" class="vision-thumb-remove" data-remove-img="${idx}" title="Remove image">✕</button>` +
+        `</div>`
+    )
+    .join('');
+
+  const fileCards = pendingFileAttachments
+    .map(
+      (f, idx) =>
+        `<div class="vision-thumb-card">` +
+          `<div class="file-thumb-badge">${escapeHtml(f.ext || 'FILE')}</div>` +
+          `<span class="vision-thumb-meta" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>` +
+          `<button type="button" class="vision-thumb-remove" data-remove-file="${idx}" title="Remove file">✕</button>` +
+        `</div>`
+    )
+    .join('');
+
+  visionPreviewStrip.innerHTML = imgCards + fileCards;
+
+  visionPreviewStrip.querySelectorAll('[data-remove-img]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pendingVisionAttachments.splice(parseInt(btn.getAttribute('data-remove-img'), 10), 1);
+      renderAllAttachmentsStrip();
+      updateSendButtonState();
+    });
+  });
+
+  visionPreviewStrip.querySelectorAll('[data-remove-file]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pendingFileAttachments.splice(parseInt(btn.getAttribute('data-remove-file'), 10), 1);
+      renderAllAttachmentsStrip();
+      updateSendButtonState();
+    });
+  });
+}
+
+async function handleAllInOneFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  for (const file of files.slice(0, 6)) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    try {
+      if (file.type && file.type.startsWith('image/')) {
+        const dataUrl = await compressImageFileToDataUrl(file);
+        pendingVisionAttachments.push({ name: file.name || 'image.png', dataUrl });
+      } else if (ext === 'pdf' || file.type === 'application/pdf') {
+        const pdfText = await extractTextFromPdfFile(file);
+        pendingFileAttachments.push({
+          name: file.name,
+          ext: 'PDF',
+          content: pdfText.slice(0, 45000),
+        });
+      } else {
+        // Read .js, .html, .css, .json, .md, .txt, .py, .csv, etc. as UTF-8 text
+        const text = await file.text();
+        pendingFileAttachments.push({
+          name: file.name,
+          ext: ext || 'TXT',
+          content: text.slice(0, 45000),
+        });
+      }
+    } catch (err) {
+      alert(`Could not import "${file.name}": ${err.message}`);
+    }
+  }
+
+  renderAllAttachmentsStrip();
+  if (!promptInput.value.trim()) {
+    promptInput.value =
+      pendingFileAttachments.length > 0
+        ? `Review and help me with the attached file(s): ${pendingFileAttachments.map((f) => f.name).join(', ')}`
+        : 'Describe what you see in this image.';
+    autoResizeTextarea();
+  }
+  updateSendButtonState();
+}
+
+// Re-bind file input & drop zone to All-in-One importer
+if (visionFileInput) {
+  const freshFileInput = visionFileInput.cloneNode(true);
+  visionFileInput.parentNode.replaceChild(freshFileInput, visionFileInput);
+  freshFileInput.addEventListener('change', (e) => {
+    handleAllInOneFiles(e.target.files);
+    e.target.value = '';
+  });
+  menuImportFilesBtn?.addEventListener('click', () => {
+    closePlusToolsMenu();
+    freshFileInput.click();
+  });
+}
+
+composerBoxEl?.addEventListener(
+  'drop',
+  (e) => {
+    if (e.dataTransfer?.files?.length) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      composerBoxEl.style.borderColor = '';
+      handleAllInOneFiles(e.dataTransfer.files);
+    }
+  },
+  true
+);
+
+// Inject attached code/text/PDF files into outgoing chat requests automatically
+(function installAllInOneFileImporter() {
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (
+      url.endsWith('/chat/completions') &&
+      init &&
+      typeof init.body === 'string' &&
+      pendingFileAttachments.length > 0
+    ) {
+      try {
+        const parsed = JSON.parse(init.body);
+        if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+          const fileBlock = pendingFileAttachments
+            .map((f) => `--- Attached File: ${f.name} ---\n\`\`\`${f.ext.toLowerCase()}\n${f.content}\n\`\`\``)
+            .join('\n\n');
+
+          for (let i = parsed.messages.length - 1; i >= 0; i--) {
+            if (parsed.messages[i].role === 'user') {
+              if (typeof parsed.messages[i].content === 'string') {
+                parsed.messages[i].content = `${fileBlock}\n\n${parsed.messages[i].content}`;
+              } else if (Array.isArray(parsed.messages[i].content)) {
+                const textPart = parsed.messages[i].content.find((p) => p.type === 'text');
+                if (textPart) textPart.text = `${fileBlock}\n\n${textPart.text}`;
+              }
+              break;
+            }
+          }
+
+          // Persist clean file attachment summary in saved chat history
+          const currentChat = chats.find((c) => c.id === activeChatId);
+          if (currentChat && Array.isArray(currentChat.messages)) {
+            for (let j = currentChat.messages.length - 1; j >= 0; j--) {
+              if (currentChat.messages[j].role === 'user') {
+                const badges = pendingFileAttachments.map((f) => `📄 ${f.name}`).join(' • ');
+                if (!currentChat.messages[j].content.startsWith('📄 ')) {
+                  currentChat.messages[j].content = `${badges}\n\n${currentChat.messages[j].content}`;
+                  saveChats();
+                }
+                break;
+              }
+            }
+          }
+
+          pendingFileAttachments = [];
+          renderAllAttachmentsStrip();
+          init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+        }
+      } catch (_e) {}
+    }
+    return prevFetch(input, init);
+  };
+})();
