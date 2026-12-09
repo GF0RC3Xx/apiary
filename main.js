@@ -2463,7 +2463,7 @@ async function sendMessage() {
     } else {
       const isCorsBlocked = err.message === 'Failed to fetch';
       const hint = isCorsBlocked
-        ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. This API blocks direct browser requests (CORS) from GitHub Pages. Switch to a browser-CORS provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Puter.js) OR paste a Cloudflare Worker CORS URL into this provider's API Base URL.'
+        ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. This API blocks direct browser requests (CORS) from GitHub Pages. Switch to a browser-CORS provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Puter.js) OR paste a Cloudflare Worker CORS URL into that provider\'s API Base URL.'
         : '';
       const fullErrText = `Error (${provider.name}): ${err.message}${hint}`;
       aiContentEl.innerHTML = `<div class="persisted-error-box">${escapeHtml(fullErrText)}</div>`;
