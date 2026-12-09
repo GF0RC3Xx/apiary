@@ -1140,18 +1140,16 @@ function updateExportButtonVisibility() {
 function retryFromMessageIndex(msgIndex) {
   if (abortController) return;
   const currentChat = chats.find((c) => c.id === activeChatId);
-  if (!currentChat || !currentChat.messages[msgIndex]) return;
+  if (!currentChat || !Array.isArray(currentChat.messages) || currentChat.messages.length === 0) return;
 
-  // Walk backwards from the clicked AI reply to find the user prompt that triggered it
-  let userIdx = msgIndex - 1;
+  const safeIdx = Math.min(Math.max(0, msgIndex), currentChat.messages.length - 1);
+  let userIdx = safeIdx;
   while (userIdx >= 0 && currentChat.messages[userIdx].role !== 'user') {
     userIdx--;
   }
   if (userIdx < 0) return;
 
   const promptToResend = currentChat.messages[userIdx].content;
-
-  // Slice off that user turn and any replies after it, then re-send with the active model
   currentChat.messages = currentChat.messages.slice(0, userIdx);
   saveChats();
 
@@ -1164,7 +1162,9 @@ function retryFromMessageIndex(msgIndex) {
 
   promptInput.value = promptToResend;
   autoResizeTextarea();
-  if (hiveModeActive) {
+  if (typeof imageGenModeActive !== 'undefined' && imageGenModeActive) {
+    sendImageGenMessage();
+  } else if (hiveModeActive) {
     sendHiveFanOutMessage();
   } else {
     sendMessage();
@@ -2975,3 +2975,252 @@ document.getElementById('forceCompressBtn')?.addEventListener('click', async () 
 
   if (btn) { btn.disabled = false; btn.textContent = '🗜️ Compress Now'; }
 });
+// ============================================================================
+// TWO-STEP CHAT-TO-IMAGE GENERATION PIPELINE
+// ============================================================================
+let imageGenModeActive = false;
+const imageGenModeBtn = document.getElementById('imageGenModeBtn');
+const imageGenBar = document.getElementById('imageGenBar');
+const imageModelSelect = document.getElementById('imageModelSelect');
+
+function getSavedImageModels() {
+  return catalog.filter((m) => {
+    if (!isProviderConfigured(m.providerId)) return false;
+    const mod = detectModelModality(m.id);
+    return mod.type === 'image';
+  });
+}
+
+function populateImageModelSelect() {
+  if (!imageModelSelect) return;
+  const imgModels = getSavedImageModels();
+  const prevVal = imageModelSelect.value;
+  imageModelSelect.innerHTML = '';
+
+  if (imgModels.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No image models saved (add e.g. flux / sdxl in Settings)';
+    imageModelSelect.appendChild(opt);
+    return;
+  }
+
+  imgModels.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = getEntryKey(m);
+    const provName = PROVIDER_PRESETS[m.providerId]?.name || m.providerId;
+    opt.textContent = `🎨 ${m.label} (${provName})`;
+    imageModelSelect.appendChild(opt);
+  });
+
+  if (prevVal && [...imageModelSelect.options].some((o) => o.value === prevVal)) {
+    imageModelSelect.value = prevVal;
+  }
+}
+
+imageGenModeBtn?.addEventListener('click', () => {
+  imageGenModeActive = !imageGenModeActive;
+  if (imageGenModeActive) {
+    if (hiveModeActive) {
+      hiveModeActive = false;
+      hiveModeBtn.classList.remove('active');
+      hiveModeBtn.textContent = '🐝 Hive Mind: Off';
+      hiveSelectorBar.classList.add('hidden');
+      modelPicker.classList.remove('hidden');
+      messagesList.classList.remove('hive-expanded');
+    }
+    populateImageModelSelect();
+    imageGenModeBtn.classList.add('active');
+    imageGenModeBtn.textContent = '🎨 Image Gen: On';
+    imageGenBar?.classList.remove('hidden');
+    promptInput.placeholder = 'Describe the image you want your chat model to craft & generate...';
+  } else {
+    imageGenModeBtn.classList.remove('active');
+    imageGenModeBtn.textContent = '🎨 Image Gen: Off';
+    imageGenBar?.classList.add('hidden');
+    promptInput.placeholder = 'Ask the hive anything...';
+  }
+});
+
+promptInput.addEventListener(
+  'keydown',
+  (e) => {
+    if (imageGenModeActive && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!sendBtn.disabled && !abortController) {
+        sendImageGenMessage();
+      }
+    }
+  },
+  true
+);
+
+sendBtn.addEventListener(
+  'click',
+  (e) => {
+    if (imageGenModeActive && !abortController) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendImageGenMessage();
+    }
+  },
+  true
+);
+
+async function sendImageGenMessage() {
+  const userIdea = promptInput.value.trim();
+  if (!userIdea) return;
+
+  populateImageModelSelect();
+  const imgEntryKey = imageModelSelect?.value;
+  const imgModelObj = getSavedImageModels().find((m) => getEntryKey(m) === imgEntryKey);
+
+  if (!imgModelObj) {
+    alert('No saved image generation model found on a connected provider.\n\nOpen Settings → add an image model ID (such as black-forest-labs/FLUX.1-schnell or @cf/black-forest-labs/flux-1-schnell) to one of your connected APIs.');
+    return;
+  }
+
+  const chatModelObj = getSelectedModelObj();
+  const chatProvider = providers[chatModelObj.providerId];
+  const imgProvider = providers[imgModelObj.providerId];
+
+  if (!isProviderConfigured(chatModelObj.providerId)) {
+    alert(`Configure your API key for ${chatProvider.name} first so it can craft the image prompt.`);
+    return;
+  }
+
+  if (!activeChatId) {
+    const newChat = {
+      id: Date.now().toString(),
+      title: `🎨 ${userIdea.slice(0, 32)}${userIdea.length > 32 ? '...' : ''}`,
+      messages: [],
+    };
+    chats.unshift(newChat);
+    activeChatId = newChat.id;
+  }
+
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  currentChat.messages.push({ role: 'user', content: userIdea });
+  saveChats();
+
+  welcomeScreen.classList.add('hidden');
+  appendMessageDOM('user', userIdea);
+
+  promptInput.value = '';
+  autoResizeTextarea();
+  setGeneratingState(true);
+
+  const metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎨 ${imgProvider.name} (${imgModelObj.label})`;
+  const expectedAiIndex = currentChat.messages.length;
+  const aiRowObj = appendMessageDOM('assistant', 'Step 1/2: Crafting detailed image prompt...', metaDisplay, false, [], expectedAiIndex);
+  const aiContentEl = aiRowObj.contentEl;
+
+  abortController = new AbortController();
+
+  try {
+    const chatBaseUrl = resolveProviderBaseUrl(chatProvider);
+    const chatHeaders = { 'Content-Type': 'application/json' };
+    if (chatProvider.apiKey?.trim()) chatHeaders.Authorization = `Bearer ${chatProvider.apiKey.trim()}`;
+
+    const memoryHint = userMemories.length > 0
+      ? `\nRelevant user/character memory context (use only if relevant to the request):\n${userMemories.map((m) => `- ${m.text}`).join('\n')}`
+      : '';
+
+    const promptCraftRes = await fetch(`${chatBaseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: chatHeaders,
+      body: JSON.stringify({
+        model: chatModelObj.id,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are an expert visual prompt engineer. Rewrite the user request into a single vivid, detailed image-generation prompt (subject, composition, lighting, style, colors, camera/art medium). Output ONLY the final prompt text with no quotes, markdown, or commentary.' +
+              memoryHint,
+          },
+          { role: 'user', content: userIdea },
+        ],
+        max_tokens: 260,
+        temperature: 0.7,
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!promptCraftRes.ok) {
+      const errTxt = await promptCraftRes.text();
+      throw new Error(`Prompt rewrite failed (HTTP ${promptCraftRes.status}): ${errTxt.slice(0, 140)}`);
+    }
+
+    const craftData = await promptCraftRes.json();
+    const craftedPrompt =
+      craftData?.choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || userIdea;
+
+    aiContentEl.innerHTML = renderBasicMarkdown(
+      `Step 2/2: Generating image with **${imgModelObj.label}**...\n\n> *${craftedPrompt}*`
+    );
+    scrollToBottom();
+
+    const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
+    const imgHeaders = { 'Content-Type': 'application/json' };
+    if (imgProvider.apiKey?.trim()) imgHeaders.Authorization = `Bearer ${imgProvider.apiKey.trim()}`;
+
+    const imgRes = await fetch(`${imgBaseUrl}/images/generations`, {
+      method: 'POST',
+      headers: imgHeaders,
+      body: JSON.stringify({
+        model: imgModelObj.id,
+        prompt: craftedPrompt,
+        n: 1,
+        size: '1024x1024',
+        response_format: 'b64_json',
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!imgRes.ok) {
+      const errTxt = await imgRes.text();
+      throw new Error(`Image API error (HTTP ${imgRes.status}): ${errTxt.slice(0, 180)}`);
+    }
+
+    const imgData = await imgRes.json();
+    const firstItem = imgData?.data?.[0] || imgData?.result || imgData;
+    let finalImageSrc = '';
+
+    if (firstItem?.b64_json) {
+      finalImageSrc = `data:image/png;base64,${firstItem.b64_json}`;
+    } else if (firstItem?.image) {
+      finalImageSrc = firstItem.image.startsWith('data:')
+        ? firstItem.image
+        : `data:image/png;base64,${firstItem.image}`;
+    } else if (firstItem?.url) {
+      finalImageSrc = firstItem.url;
+    }
+
+    if (!finalImageSrc) {
+      throw new Error('Provider returned no image data (expected b64_json or url).');
+    }
+
+    const storedMarkdown = `[GEN_IMAGE:${finalImageSrc}|${craftedPrompt.replace(/\|/g, '-').replace(/\]/g, ')')}]`;
+    aiContentEl.innerHTML = renderBasicMarkdown(storedMarkdown);
+
+    currentChat.messages.push({
+      role: 'assistant',
+      content: storedMarkdown,
+      model: metaDisplay,
+      fresh: false,
+      savedMemories: [],
+    });
+    saveChats();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      aiContentEl.innerHTML = renderBasicMarkdown('*(Image generation stopped)*');
+    } else {
+      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error: ${escapeHtml(err.message)}</span>`;
+    }
+  } finally {
+    abortController = null;
+    setGeneratingState(false);
+    scrollToBottom();
+  }
+}
