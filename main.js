@@ -2459,7 +2459,16 @@ async function sendMessage() {
       const hint = isCorsBlocked
         ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. Use a CORS-friendly provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Cloudflare) instead.'
         : '';
-      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error (${escapeHtml(provider.name)}): ${escapeHtml(err.message)}${escapeHtml(hint)}</span>`;
+      const fullErrText = `Error (${provider.name}): ${err.message}${hint}`;
+      aiContentEl.innerHTML = `<div class="persisted-error-box">${escapeHtml(fullErrText)}</div>`;
+      currentChat.messages.push({
+        role: 'assistant',
+        content: `[API_ERROR:${fullErrText}]`,
+        model: metaDisplay,
+        fresh: isFresh,
+        savedMemories: [],
+      });
+      saveChats();
     }
   } finally {
     abortController = null;
@@ -4359,4 +4368,164 @@ promptInput?.addEventListener('input', updateSendButtonState);
   sendBtn?.addEventListener('click', () => {
     userPinnedBottom = true;
   });
+})();
+// ============================================================================
+// RELOAD-SAFE IMAGE ATTACHMENTS, BASE64 PROTECTION & PERSISTED ERRORS
+// ============================================================================
+(function installReloadSafeMediaAndErrors() {
+  // 1. Wrap renderBasicMarkdown so base64 data URIs & [API_ERROR:...] are extracted BEFORE *italic*/_bold_ parsing
+  if (typeof window.renderBasicMarkdown === 'function') {
+    const baseMarkdownFn = window.renderBasicMarkdown;
+    window.renderBasicMarkdown = function (rawText) {
+      if (!rawText) return '';
+      let text = String(rawText);
+
+      // Render persisted API errors cleanly
+      const apiErrMatch = text.match(/^\[API_ERROR:([\s\S]*)\]$/);
+      if (apiErrMatch) {
+        return `<div class="persisted-error-box">${escapeHtml(apiErrMatch[1])}</div>`;
+      }
+
+      // Extract any [USER_IMAGE:data:...] tokens BEFORE markdown formatting can corrupt base64 '_' or '*'
+      const extractedUserImgs = [];
+      text = text.replace(/\[USER_IMAGE:(data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+|https?:\/\/[^\]]+)\]/g, (_, src) => {
+        extractedUserImgs.push(src);
+        return '';
+      });
+
+      // Extract [GEN_IMAGE:data:...|prompt] BEFORE markdown formatting can corrupt base64
+      const extractedGenImgs = [];
+      text = text.replace(/\[GEN_IMAGE:(data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+|https?:\/\/[^|\]]+)\|([^\]]*)\]/g, (_, src, prompt) => {
+        const token = `@@SAFEGENIMG_${extractedGenImgs.length}@@`;
+        extractedGenImgs.push(
+          `<div class="generated-image-wrap">` +
+            `<img src="${src}" alt="Generated image" loading="lazy" />` +
+            `<div class="generated-image-caption"><strong>Prompt:</strong> ${escapeHtml(prompt)}</div>` +
+            `<div class="generated-image-actions">` +
+              `<a href="${src}" download="apiary-image-${Date.now()}.png" class="text-btn" style="text-decoration:none;font-size:0.75rem;">↓ Download Image</a>` +
+            `</div>` +
+          `</div>`
+        );
+        return token;
+      });
+
+      // Extract [GEN_AUDIO:data:...|prompt] BEFORE markdown formatting
+      const extractedGenAudios = [];
+      text = text.replace(/\[GEN_AUDIO:(data:audio\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+|https?:\/\/[^|\]]+)\|([^\]]*)\]/g, (_, src, prompt) => {
+        const token = `@@SAFEGENAUD_${extractedGenAudios.length}@@`;
+        extractedGenAudios.push(
+          `<div class="generated-audio-wrap">` +
+            `<audio controls preload="metadata" src="${src}"></audio>` +
+            `<div class="generated-image-caption"><strong>Musical Prompt:</strong> ${escapeHtml(prompt)}</div>` +
+            `<div class="generated-image-actions">` +
+              `<a href="${src}" download="apiary-track-${Date.now()}.wav" class="text-btn" style="text-decoration:none;font-size:0.75rem;">↓ Download Audio</a>` +
+            `</div>` +
+          `</div>`
+        );
+        return token;
+      });
+
+      let html = baseMarkdownFn(text.trim());
+
+      if (extractedUserImgs.length > 0) {
+        const galleryHtml =
+          `<div class="user-msg-attachments">` +
+          extractedUserImgs.map((src) => `<img src="${src}" alt="Sent image" loading="lazy" />`).join('') +
+          `</div>`;
+        html = galleryHtml + html;
+      }
+
+      extractedGenImgs.forEach((snippet, idx) => {
+        html = html.replace(`@@SAFEGENIMG_${idx}@@`, snippet);
+      });
+      extractedGenAudios.forEach((snippet, idx) => {
+        html = html.replace(`@@SAFEGENAUD_${idx}@@`, snippet);
+      });
+
+      return html;
+    };
+  }
+
+  // 2. Wrap appendMessageDOM so structured msg.images / msg.files always render both on send and on reload
+  if (typeof window.appendMessageDOM === 'function') {
+    const origAppend = window.appendMessageDOM;
+    window.appendMessageDOM = function (role, content, modelName = '', isFresh = false, savedMemories = [], msgIndex = null) {
+      const rowObj = origAppend(role, content, modelName, isFresh, savedMemories, msgIndex);
+      if (role === 'user' && rowObj && rowObj.contentEl) {
+        const currentChat = chats.find((c) => c.id === activeChatId);
+        const msgObj =
+          currentChat && Array.isArray(currentChat.messages)
+            ? msgIndex !== null && currentChat.messages[msgIndex]
+              ? currentChat.messages[msgIndex]
+              : currentChat.messages[currentChat.messages.length - 1]
+            : null;
+
+        if (msgObj && Array.isArray(msgObj.images) && msgObj.images.length > 0) {
+          if (!rowObj.contentEl.querySelector('.user-msg-attachments')) {
+            const gallery = document.createElement('div');
+            gallery.className = 'user-msg-attachments';
+            msgObj.images.forEach((img) => {
+              const imgEl = document.createElement('img');
+              imgEl.src = img.dataUrl || img;
+              imgEl.alt = img.name || 'Sent image';
+              imgEl.loading = 'lazy';
+              gallery.appendChild(imgEl);
+            });
+            rowObj.contentEl.insertBefore(gallery, rowObj.contentEl.firstChild);
+          }
+        }
+      }
+      return rowObj;
+    };
+  }
+
+  // 3. Intercept saveChats() to attach any queued vision images onto the latest user message BEFORE DOM renders
+  if (typeof window.saveChats === 'function') {
+    const origSaveChats = window.saveChats;
+    window.saveChats = function () {
+      const currentChat = chats.find((c) => c.id === activeChatId);
+      if (
+        currentChat &&
+        Array.isArray(currentChat.messages) &&
+        currentChat.messages.length > 0 &&
+        Array.isArray(pendingVisionAttachments) &&
+        pendingVisionAttachments.length > 0
+      ) {
+        const lastMsg = currentChat.messages[currentChat.messages.length - 1];
+        if (lastMsg && lastMsg.role === 'user' && !lastMsg.images) {
+          lastMsg.images = pendingVisionAttachments.map((a) => ({
+            name: a.name,
+            dataUrl: a.dataUrl,
+          }));
+        }
+      }
+      return origSaveChats();
+    };
+  }
+
+  // 4. Clean up any legacy corrupted [USER_IMAGE:...] strings in existing saved chats on load
+  if (Array.isArray(chats)) {
+    let repaired = false;
+    chats.forEach((chat) => {
+      if (!Array.isArray(chat.messages)) return;
+      chat.messages.forEach((m) => {
+        if (m.role === 'user' && typeof m.content === 'string' && m.content.includes('[USER_IMAGE:')) {
+          const foundImgs = [];
+          m.content = m.content
+            .replace(/\[USER_IMAGE:(data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+)\]\s*/g, (_, dataUrl) => {
+              foundImgs.push({ name: 'attached-image', dataUrl });
+              return '';
+            })
+            .trim();
+          if (foundImgs.length > 0 && !m.images) {
+            m.images = foundImgs;
+          }
+          repaired = true;
+        }
+      });
+    });
+    if (repaired && typeof window.saveChats === 'function') {
+      window.saveChats();
+    }
+  }
 })();

@@ -1977,3 +1977,44 @@ body {
   justify-content: center;
   color: #a8c7fa;
 }
+/* Persisted Error & User Image Cards */
+.persisted-error-box {
+  color: #f28b82;
+  background: rgba(242, 139, 130, 0.08);
+  border: 1px solid rgba(242, 139, 130, 0.28);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.user-msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.user-msg-attachments img {
+  max-width: 240px;
+  max-height: 220px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  object-fit: cover;
+  display: block;
+}
+
+.user-msg-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(138, 180, 248, 0.12);
+  border: 1px solid rgba(138, 180, 248, 0.28);
+  color: #a8c7fa;
+  font-size: 0.76rem;
+  margin-bottom: 6px;
+  margin-right: 6px;
+}
