@@ -108,6 +108,46 @@ const PROVIDER_PRESETS = {
       { id: 'mistral-small-latest', label: 'Mistral Small', cost: 0, priceLabel: 'Free', power: 75, enabled: true },
     ],
   },
+  cerebras: {
+    id: 'cerebras',
+    name: 'Cerebras',
+    defaultUrl: 'https://api.cerebras.ai/v1',
+    placeholder: 'csk-...',
+    starterModels: [
+      { id: 'llama3.1-8b', label: 'Llama 3.1 8B (Cerebras)', cost: 0, priceLabel: 'Free', power: 73, enabled: true },
+      { id: 'llama-3.3-70b', label: 'Llama 3.3 70B (Cerebras)', cost: 0, priceLabel: 'Free', power: 85, enabled: true },
+      { id: 'qwen-3-32b', label: 'Qwen 3 32B (Cerebras)', cost: 0, priceLabel: 'Free', power: 84, enabled: true },
+    ],
+  },
+  sambanova: {
+    id: 'sambanova',
+    name: 'SambaNova',
+    defaultUrl: 'https://api.sambanova.ai/v1',
+    placeholder: 'SambaNova API key...',
+    starterModels: [
+      { id: 'Meta-Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B (SambaNova)', cost: 0, priceLabel: 'Free', power: 85, enabled: true },
+      { id: 'DeepSeek-R1-Distill-Llama-70B', label: 'DeepSeek R1 Distill 70B', cost: 0, priceLabel: 'Free', power: 86, enabled: true },
+    ],
+  },
+  together: {
+    id: 'together',
+    name: 'Together AI',
+    defaultUrl: 'https://api.together.xyz/v1',
+    placeholder: 'tgp_v1_...',
+    starterModels: [
+      { id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo-Free', label: 'Llama 3.3 70B Turbo Free', cost: 0, priceLabel: 'Free', power: 85, enabled: true },
+      { id: 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B-free', label: 'DeepSeek R1 70B Free', cost: 0, priceLabel: 'Free', power: 86, enabled: true },
+    ],
+  },
+  fireworks: {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    defaultUrl: 'https://api.fireworks.ai/inference/v1',
+    placeholder: 'fw_...',
+    starterModels: [
+      { id: 'accounts/fireworks/models/llama-v3p3-70b-instruct', label: 'Llama 3.3 70B (Fireworks)', cost: 0.9, priceLabel: '~$0.90/1M', power: 85, enabled: true },
+    ],
+  },
   custom: {
     id: 'custom',
     name: 'Custom',
@@ -321,6 +361,21 @@ function loadCatalogState() {
             enabled: m.enabled,
           });
         }
+      });
+      ['cerebras', 'sambanova', 'together', 'fireworks'].forEach((pid) => {
+        PROVIDER_PRESETS[pid]?.starterModels.forEach((m) => {
+          if (!existingKeys.has(`${pid}::${m.id}`)) {
+            migrated.push({
+              providerId: pid,
+              id: m.id,
+              label: m.label,
+              cost: m.cost,
+              priceLabel: m.priceLabel,
+              power: m.power,
+              enabled: m.enabled,
+            });
+          }
+        });
       });
       PROVIDER_PRESETS.cloudflare.starterModels.forEach((m) => {
         if (!existingKeys.has(`cloudflare::${m.id}`)) {
