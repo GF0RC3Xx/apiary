@@ -117,6 +117,7 @@
             <span>🎨 <strong>Image Studio</strong> — Your chat model crafts the prompt, then sends it to:</span>
             <select id="imageModelSelect" style="background:#131314;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:999px;padding:4px 12px;font-size:0.78rem;outline:none;max-width:290px;"></select>
           </div>
+        </div>
 
         <!-- Stronger Free Model Pop-Up Banner -->
         <div class="upgrade-banner hidden" id="upgradeBanner">
@@ -161,6 +162,16 @@
                 title="Toggle side-by-side multi-model comparison"
               >
                 🐝 Hive Mind: Off
+              </button>
+
+              <!-- Image Generation Mode Pill -->
+              <button
+                type="button"
+                class="header-hive-pill"
+                id="imageGenModeBtn"
+                title="Use your active chat LLM to craft a rich prompt and generate an image with a saved image model"
+              >
+                🎨 Image Gen: Off
               </button>
             </div>
 
