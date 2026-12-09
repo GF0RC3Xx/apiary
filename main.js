@@ -1148,7 +1148,7 @@ function resolveProviderBaseUrl(provider) {
 
   if (rawUrl.includes('{accountId}')) {
     if (!cleanAccountId) {
-      throw new Error('Cloudflare Account ID is missing. Open Settings → Cloudflare and paste your 32-character Account ID.');
+      return rawUrl;
     }
     rawUrl = rawUrl.replace(/\{accountId\}/g, cleanAccountId);
   }
@@ -4618,4 +4618,139 @@ promptInput?.addEventListener('input', updateSendButtonState);
     }
     return prevFetch(input, init);
   };
+})();
+// ============================================================================
+// ONE-CLICK CORS WORKER PROXY TOGGLE (Cloudflare + SambaNova + Hugging Face)
+// ============================================================================
+(function installMultiProviderWorkerToggle() {
+  const WORKER_FLAG_KEY = 'apiary_worker_proxy_enabled_v1';
+  const WORKER_URL_KEY = 'apiary_worker_proxy_url_v1';
+  const DEFAULT_WORKER_URL = 'https://apiary-cors.app2013.workers.dev';
+
+  function getWorkerBase() {
+    return (localStorage.getItem(WORKER_URL_KEY) || DEFAULT_WORKER_URL).trim().replace(/\/+$/, '');
+  }
+
+  function isWorkerEnabled() {
+    return localStorage.getItem(WORKER_FLAG_KEY) === 'true';
+  }
+
+  function applyWorkerUrlsToProviders(enable) {
+    const workerBase = getWorkerBase();
+    localStorage.setItem(WORKER_FLAG_KEY, enable ? 'true' : 'false');
+    localStorage.setItem(WORKER_URL_KEY, workerBase);
+
+    if (typeof providers !== 'object' || !providers) return;
+
+    const map = {
+      cloudflare: {
+        direct: 'https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1',
+        proxy: `${workerBase}/client/v4/accounts/{accountId}/ai/v1`,
+      },
+      sambanova: {
+        direct: 'https://api.sambanova.ai/v1',
+        proxy: `${workerBase}/sambanova/v1`,
+      },
+      huggingface: {
+        direct: 'https://router.huggingface.co/v1',
+        proxy: `${workerBase}/hf/v1`,
+      },
+    };
+
+    Object.entries(map).forEach(([pid, urls]) => {
+      if (providers[pid]) {
+        providers[pid].baseUrl = enable ? urls.proxy : urls.direct;
+      }
+      if (typeof PROVIDER_PRESETS !== 'undefined' && PROVIDER_PRESETS[pid]) {
+        PROVIDER_PRESETS[pid].defaultUrl = enable ? urls.proxy : urls.direct;
+      }
+    });
+
+    if (typeof saveProviders === 'function') {
+      saveProviders();
+    }
+
+    // Update visible Base URL input in Settings modal if open on one of those tabs
+    const baseUrlInput = document.getElementById('providerBaseUrlInput');
+    const activeTab = document.querySelector('.provider-tab.active');
+    const activePid = activeTab?.getAttribute('data-provider');
+    if (baseUrlInput && activePid && map[activePid]) {
+      baseUrlInput.value = enable ? map[activePid].proxy : map[activePid].direct;
+    }
+  }
+
+  // Re-apply saved preference on page load so presets stay synced
+  if (isWorkerEnabled()) {
+    applyWorkerUrlsToProviders(true);
+  }
+
+  // Route direct Hugging Face image/music inference calls through /hf/ when Worker toggle is ON
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    let url = typeof input === 'string' ? input : input?.url || '';
+    if (isWorkerEnabled() && url.startsWith('https://router.huggingface.co/')) {
+      const workerBase = getWorkerBase();
+      url = url.replace('https://router.huggingface.co/', `${workerBase}/hf/`);
+      if (typeof input === 'string') {
+        input = url;
+      }
+    }
+    return prevFetch(input, init);
+  };
+
+  // Inject the toggle card inside the Settings modal automatically
+  function injectWorkerToggleIntoSettings() {
+    const modalBody =
+      document.querySelector('#settingsModal .modal-body') ||
+      document.getElementById('providerSettingsForm') ||
+      document.getElementById('providerBaseUrlInput')?.closest('div')?.parentElement;
+
+    if (!modalBody || document.getElementById('workerProxyBox')) return;
+
+    const box = document.createElement('div');
+    box.id = 'workerProxyBox';
+    box.className = 'worker-proxy-box';
+    box.innerHTML =
+      `<div class="worker-proxy-row">` +
+        `<div>` +
+          `<strong style="font-size:0.86rem;color:#a8c7fa;">CORS Worker Bridge (Cloudflare + SambaNova + Hugging Face)</strong>` +
+          `<div style="font-size:0.74rem;color:var(--text-secondary);">Routes all 3 CORS-blocked APIs through your Cloudflare Worker in one click.</div>` +
+        `</div>` +
+        `<button type="button" id="toggleWorkerProxyBtn" class="header-hive-pill" style="font-weight:600;"></button>` +
+      `</div>` +
+      `<input type="text" id="workerProxyUrlInput" class="worker-proxy-input" placeholder="https://apiary-cors.app2013.workers.dev" />`;
+
+    modalBody.insertBefore(box, modalBody.firstChild);
+
+    const toggleBtn = document.getElementById('toggleWorkerProxyBtn');
+    const urlInput = document.getElementById('workerProxyUrlInput');
+    urlInput.value = getWorkerBase();
+
+    function refreshBtnLabel() {
+      const on = isWorkerEnabled();
+      toggleBtn.textContent = on ? 'Worker Bridge: ON (All 3 Connected)' : 'Worker Bridge: OFF (Direct URLs)';
+      toggleBtn.classList.toggle('active', on);
+    }
+    refreshBtnLabel();
+
+    urlInput.addEventListener('change', () => {
+      localStorage.setItem(WORKER_URL_KEY, urlInput.value.trim() || DEFAULT_WORKER_URL);
+      if (isWorkerEnabled()) {
+        applyWorkerUrlsToProviders(true);
+      }
+    });
+
+    toggleBtn.addEventListener('click', () => {
+      localStorage.setItem(WORKER_URL_KEY, urlInput.value.trim() || DEFAULT_WORKER_URL);
+      const nextState = !isWorkerEnabled();
+      applyWorkerUrlsToProviders(nextState);
+      refreshBtnLabel();
+    });
+  }
+
+  // Run on startup and whenever Settings button is clicked
+  injectWorkerToggleIntoSettings();
+  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    setTimeout(injectWorkerToggleIntoSettings, 20);
+  });
 })();

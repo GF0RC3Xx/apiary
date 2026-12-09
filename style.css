@@ -2018,3 +2018,33 @@ body {
   margin-bottom: 6px;
   margin-right: 6px;
 }
+/* Worker CORS Proxy Toggle Bar */
+.worker-proxy-box {
+  background: rgba(138, 180, 248, 0.08);
+  border: 1px solid rgba(138, 180, 248, 0.3);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.worker-proxy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.worker-proxy-input {
+  width: 100%;
+  background: #131314;
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.8rem;
+  font-family: monospace;
+}
