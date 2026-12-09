@@ -67,6 +67,18 @@ const PROVIDER_PRESETS = {
       { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B (:free)', cost: 0, priceLabel: 'Free', power: 79, enabled: false },
     ],
   },
+  bazaarlink: {
+    id: 'bazaarlink',
+    name: 'BazaarLink',
+    defaultUrl: 'https://api.bazaarlink.ai/v1',
+    placeholder: 'sk-bl-...',
+    starterModels: [
+      { id: 'auto:free', label: 'BazaarLink Free Router (auto:free)', cost: 0, priceLabel: 'Free (20 RPM)', power: 84, enabled: true },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', cost: 0, priceLabel: 'Free', power: 83, enabled: true },
+      { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning 30B', cost: 0, priceLabel: 'Free', power: 81, enabled: true },
+      { id: 'qwen/qwen3.7-flash', label: 'Qwen 3.7 Flash', cost: 0, priceLabel: 'Free', power: 79, enabled: true },
+    ],
+  },
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
@@ -108,6 +120,7 @@ const PROVIDER_PRESETS = {
 const KNOWN_PRICING_MAP = [
   { match: ':free', cost: 0, tier: 'Free' },
   { match: 'openrouter/free', cost: 0, tier: 'Free' },
+  { match: 'auto:free', cost: 0, tier: 'Free' },
   { match: 'ergo-1-0', cost: 0, tier: 'Free' },
   { match: 'gpt-6-luna', cost: 0, tier: 'Free' },
   { match: 'gemini-3-8-flash', cost: 0, tier: 'Free' },
@@ -296,6 +309,19 @@ function loadCatalogState() {
         ...m,
         power: m.power || estimateModelPower(m.id),
       }));
+      PROVIDER_PRESETS.bazaarlink?.starterModels.forEach((m) => {
+        if (!existingKeys.has(`bazaarlink::${m.id}`)) {
+          migrated.push({
+            providerId: 'bazaarlink',
+            id: m.id,
+            label: m.label,
+            cost: m.cost,
+            priceLabel: m.priceLabel,
+            power: m.power,
+            enabled: m.enabled,
+          });
+        }
+      });
       PROVIDER_PRESETS.cloudflare.starterModels.forEach((m) => {
         if (!existingKeys.has(`cloudflare::${m.id}`)) {
           migrated.push({
