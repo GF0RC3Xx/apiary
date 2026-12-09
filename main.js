@@ -1,0 +1,2878 @@
+// Storage Keys
+const STORAGE_KEYS = {
+  PROVIDERS: 'apiary_providers_v1',
+  CATALOG: 'apiary_catalog_v1',
+  DISCOVERED_FREE: 'apiary_discovered_free_v1',
+  DISMISSED_SUGGESTIONS: 'apiary_dismissed_v1',
+  SELECTED_KEY: 'apiary_selected_entry_v1',
+  HIVE_SELECTED: 'apiary_hive_selected_v1',
+  FRESH_CONTEXT: 'apiary_fresh_context_v1',
+  MEMORIES: 'apiary_memories_v1',
+  SYSTEM_PROMPT: 'coarena_system_prompt',
+  CHATS: 'coarena_gemini_chats',
+  LEGACY_PROVIDERS_V2: 'multiapi_providers_v2',
+  LEGACY_PROVIDERS_V1: 'multiapi_providers_v1',
+  LEGACY_CATALOG_V2: 'multiapi_catalog_v2',
+  LEGACY_KEY: 'coarena_api_key',
+  LEGACY_URL: 'coarena_base_url',
+};
+
+// Verified Active Starter Presets
+const PROVIDER_PRESETS = {
+  coarena: {
+    id: 'coarena',
+    name: 'Coarena',
+    defaultUrl: 'https://coarena.ai/api/v1',
+    placeholder: 'coa_...',
+    starterModels: [
+      { id: 'ergo-1-0', label: 'Ergo 1.0', cost: 0, priceLabel: 'Free', power: 74, enabled: true },
+      { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', cost: 0, priceLabel: 'Free', power: 78, enabled: true },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', cost: 0, priceLabel: 'Free', power: 79, enabled: true },
+      { id: 'deepseek-v4-1-flash-1017', label: 'DeepSeek V4.1 Flash', cost: 0, priceLabel: 'Free', power: 83, enabled: true },
+    ],
+  },
+  nvidia: {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    defaultUrl: 'https://integrate.api.nvidia.com/v1',
+    placeholder: 'nvapi-...',
+    starterModels: [
+      { id: 'nvidia/nemotron-3.5-bolt-e4b', label: 'Nemotron 3.5 Bolt E4B', cost: 0, priceLabel: 'Free', power: 72, enabled: true },
+      { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning 30B', cost: 0, priceLabel: 'Free', power: 81, enabled: true },
+      { id: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super VL 120B', cost: 0, priceLabel: 'Free', power: 90, enabled: true },
+      { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra 550B', cost: 0, priceLabel: 'Free', power: 94, enabled: true },
+      { id: 'stepfun-ai/step-5-preview', label: 'Step 5 Preview', cost: 0, priceLabel: 'Free', power: 85, enabled: true },
+    ],
+  },
+  cloudflare: {
+    id: 'cloudflare',
+    name: 'Cloudflare',
+    defaultUrl: 'https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1',
+    requiresAccountId: true,
+    placeholder: 'Cloudflare Workers AI API Token...',
+    starterModels: [
+      { id: '@cf/meta/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout 17B', cost: 0, priceLabel: 'Free (10K Neurons)', power: 86, enabled: true },
+      { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B Fast', cost: 0, priceLabel: 'Free (10K Neurons)', power: 85, enabled: true },
+      { id: '@cf/qwen/qwq-32b', label: 'QwQ 32B Reasoning', cost: 0, priceLabel: 'Free (10K Neurons)', power: 84, enabled: true },
+      { id: '@cf/google/gemma-3-12b-it', label: 'Gemma 3 12B IT', cost: 0, priceLabel: 'Free (10K Neurons)', power: 78, enabled: true },
+    ],
+  },
+  openrouter: {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    defaultUrl: 'https://openrouter.ai/api/v1',
+    placeholder: 'sk-or-v1-...',
+    starterModels: [
+      { id: 'openrouter/free', label: 'OpenRouter Free Router', cost: 0, priceLabel: 'Free', power: 84, enabled: true },
+      { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B (:free)', cost: 0, priceLabel: 'Free', power: 79, enabled: false },
+    ],
+  },
+  gemini: {
+    id: 'gemini',
+    name: 'Google Gemini',
+    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    placeholder: 'AIzaSy...',
+    starterModels: [
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', cost: 0, priceLabel: 'Free', power: 71, enabled: true },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', cost: 0, priceLabel: 'Free', power: 78, enabled: true },
+    ],
+  },
+  groq: {
+    id: 'groq',
+    name: 'Groq',
+    defaultUrl: 'https://api.groq.com/openai/v1',
+    placeholder: 'gsk_...',
+    starterModels: [
+      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B (Groq)', cost: 0, priceLabel: 'Free', power: 76, enabled: true },
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Groq)', cost: 0, priceLabel: 'Free', power: 88, enabled: true },
+    ],
+  },
+  mistral: {
+    id: 'mistral',
+    name: 'Mistral',
+    defaultUrl: 'https://api.mistral.ai/v1',
+    placeholder: 'Mistral API key...',
+    starterModels: [
+      { id: 'mistral-small-latest', label: 'Mistral Small', cost: 0, priceLabel: 'Free', power: 75, enabled: true },
+    ],
+  },
+  custom: {
+    id: 'custom',
+    name: 'Custom',
+    defaultUrl: 'http://localhost:11434/v1',
+    placeholder: 'Optional key (e.g. ollama)',
+    starterModels: [],
+  },
+};
+
+const KNOWN_PRICING_MAP = [
+  { match: ':free', cost: 0, tier: 'Free' },
+  { match: 'openrouter/free', cost: 0, tier: 'Free' },
+  { match: 'ergo-1-0', cost: 0, tier: 'Free' },
+  { match: 'gpt-6-luna', cost: 0, tier: 'Free' },
+  { match: 'gemini-3-8-flash', cost: 0, tier: 'Free' },
+  { match: 'deepseek-v4-1-flash', cost: 0, tier: 'Free' },
+  { match: 'nano', cost: 0.25, tier: '$0.25/1M' },
+  { match: 'flash-lite', cost: 0.4, tier: '$0.40/1M' },
+  { match: 'mini', cost: 0.6, tier: '$0.60/1M' },
+  { match: 'deepseek', cost: 1.1, tier: '$1.10/1M' },
+  { match: 'haiku', cost: 1.5, tier: '$1.50/1M' },
+  { match: 'glm', cost: 1.5, tier: '$1.50/1M' },
+  { match: 'kimi', cost: 1.8, tier: '$1.80/1M' },
+  { match: 'grok', cost: 3.0, tier: '$3.00/1M' },
+  { match: 'hydrogen', cost: 3.0, tier: '$3.00/1M' },
+  { match: 'sonnet', cost: 6.0, tier: '$6.00/1M' },
+  { match: 'neon', cost: 6.0, tier: '$6.00/1M' },
+  { match: 'carbon', cost: 8.0, tier: '$8.00/1M' },
+  { match: 'opus', cost: 15.0, tier: '$15.00/1M' },
+  { match: 'fable', cost: 16.0, tier: '$16.00/1M' },
+  { match: 'astra', cost: 16.0, tier: '$16.00/1M' },
+];
+
+// Modality Detection Rules
+const MODALITY_RULES = [
+  {
+    type: 'music',
+    icon: '🎼',
+    badge: 'Music Gen',
+    isChat: false,
+    keywords: ['lyria', 'music', 'suno', 'udio', 'audiogen', 'riffusion'],
+    warning:
+      'is a Music Generation model, not a conversational chat LLM. Sending plain greetings will return song lyrics or timestamped audio cues.',
+  },
+  {
+    type: 'image',
+    icon: '🎨',
+    badge: 'Image / Vision',
+    isChat: false,
+    keywords: ['nvclip', 'flux', 'stable-diffusion', 'sdxl', 'imagen', 'dall-e', 'midjourney', 'cosmos-predict', 'diffusion', 'lucid', 'phoenix', 'dreamshaper'],
+    warning:
+      'is an Image / Visual Embedding model, not a text chat LLM. It may reject plain chat prompts or return empty text.',
+  },
+  {
+    type: 'audio',
+    icon: '🎙️',
+    badge: 'Speech / Audio',
+    isChat: false,
+    keywords: ['whisper', 'tts', 'asr', 'transcribe', 'parakeet', 'canary', 'audio', 'melotts', 'aura', 'nova-2', 'nova-3'],
+    warning:
+      'is a Speech-to-Text / Audio model, not a general chat assistant.',
+  },
+  {
+    type: 'translation',
+    icon: '🌐',
+    badge: 'Translator',
+    isChat: false,
+    keywords: ['translate', 'riva-translate', 'nllb', 'm2m100'],
+    warning:
+      'is a dedicated Machine Translation model rather than a general-purpose chat LLM.',
+  },
+  {
+    type: 'code-fill',
+    icon: '💻',
+    badge: 'Code Infill',
+    isChat: false,
+    keywords: ['starcoder', 'codellama-7b-python', 'fim', 'autocomplete', 'codegemma-2b'],
+    warning:
+      'is a raw Code Autocomplete / Fill-in-the-Middle model, not an instruction-tuned chat assistant.',
+  },
+  {
+    type: 'utility',
+    icon: '⚙️',
+    badge: 'Utility / Router',
+    isChat: false,
+    keywords: [
+      'embed',
+      'bge-',
+      'rerank',
+      'reranker',
+      'parse',
+      'guard',
+      'safety',
+      'decider',
+      'pose',
+      'tabular',
+      'calibration',
+      'content-safety',
+      'reward',
+      'retriever',
+      'distilbert',
+      'resnet',
+      'detr-',
+      'smart-turn',
+    ],
+    warning:
+      'is a specialized Routing, Embedding, or Safety Classifier endpoint—not a conversational chat LLM.',
+  },
+];
+
+function detectModelModality(id) {
+  const lower = id.toLowerCase();
+  for (const rule of MODALITY_RULES) {
+    if (rule.keywords.some((kw) => lower.includes(kw))) {
+      return {
+        type: rule.type,
+        icon: rule.icon,
+        badge: rule.badge,
+        isChat: rule.isChat,
+        warning: rule.warning,
+      };
+    }
+  }
+  return {
+    type: 'chat',
+    icon: '🧠',
+    badge: 'Chat LLM',
+    isChat: true,
+    warning: '',
+  };
+}
+
+function loadProvidersState() {
+  try {
+    const saved =
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.PROVIDERS) || 'null') ||
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.LEGACY_PROVIDERS_V2) || 'null') ||
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.LEGACY_PROVIDERS_V1) || 'null');
+    if (saved && typeof saved === 'object') {
+      const merged = {};
+      for (const [id, preset] of Object.entries(PROVIDER_PRESETS)) {
+        merged[id] = {
+          id,
+          name: preset.name,
+          apiKey: saved[id]?.apiKey || '',
+          accountId: saved[id]?.accountId || '',
+          baseUrl: saved[id]?.baseUrl || preset.defaultUrl,
+        };
+      }
+      return merged;
+    }
+  } catch {
+    // Fallback
+  }
+
+  const legacyKey = localStorage.getItem(STORAGE_KEYS.LEGACY_KEY) || '';
+  const legacyUrl = localStorage.getItem(STORAGE_KEYS.LEGACY_URL) || PROVIDER_PRESETS.coarena.defaultUrl;
+
+  const initial = {};
+  for (const [id, preset] of Object.entries(PROVIDER_PRESETS)) {
+    initial[id] = {
+      id,
+      name: preset.name,
+      apiKey: id === 'coarena' ? legacyKey : '',
+      accountId: '',
+      baseUrl: id === 'coarena' ? legacyUrl : preset.defaultUrl,
+    };
+  }
+  return initial;
+}
+
+function buildStarterCatalog() {
+  const list = [];
+  for (const [providerId, preset] of Object.entries(PROVIDER_PRESETS)) {
+    preset.starterModels.forEach((m) => {
+      list.push({
+        providerId,
+        id: m.id,
+        label: m.label,
+        cost: m.cost,
+        priceLabel: m.priceLabel,
+        power: m.power || estimateModelPower(m.id),
+        enabled: m.enabled,
+      });
+    });
+  }
+  return list;
+}
+
+function loadCatalogState() {
+  try {
+    const parsed =
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.CATALOG) || 'null') ||
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.LEGACY_CATALOG_V2) || 'null');
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const existingKeys = new Set(parsed.map((m) => `${m.providerId}::${m.id}`));
+      const migrated = parsed.map((m) => ({
+        ...m,
+        power: m.power || estimateModelPower(m.id),
+      }));
+      PROVIDER_PRESETS.cloudflare.starterModels.forEach((m) => {
+        if (!existingKeys.has(`cloudflare::${m.id}`)) {
+          migrated.push({
+            providerId: 'cloudflare',
+            id: m.id,
+            label: m.label,
+            cost: m.cost,
+            priceLabel: m.priceLabel,
+            power: m.power,
+            enabled: m.enabled,
+          });
+        }
+      });
+      return migrated;
+    }
+  } catch {
+    // Fallback
+  }
+  return buildStarterCatalog();
+}
+
+function loadMemoriesState() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEYS.MEMORIES) || '[]');
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // Fallback
+  }
+  return [];
+}
+
+let providers = loadProvidersState();
+let catalog = loadCatalogState();
+let userMemories = loadMemoriesState();
+let discoveredFreePool = JSON.parse(localStorage.getItem(STORAGE_KEYS.DISCOVERED_FREE) || '[]');
+let dismissedSuggestions = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.DISMISSED_SUGGESTIONS) || '[]'));
+let chats = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHATS) || '[]');
+let activeChatId = null;
+let editingProviderId = 'coarena';
+let selectedEntryKey = localStorage.getItem(STORAGE_KEYS.SELECTED_KEY) || 'coarena::gemini-3-8-flash';
+let hiveModeActive = false;
+let hiveSelectedKeys = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.HIVE_SELECTED) || '[]'));
+let freshContextMode = localStorage.getItem(STORAGE_KEYS.FRESH_CONTEXT) === 'true';
+let currentRecommendedUpgrade = null;
+let abortController = null;
+
+// DOM Elements
+const sidebar = document.getElementById('sidebar');
+const toggleSidebarBtn = document.getElementById('toggleSidebarBtn');
+const newChatBtn = document.getElementById('newChatBtn');
+const chatHistoryEl = document.getElementById('chatHistory');
+const openSettingsBtn = document.getElementById('openSettingsBtn');
+const hiveModeBtn = document.getElementById('hiveModeBtn');
+const importDataBtn = document.getElementById('importDataBtn');
+const importFileInput = document.getElementById('importFileInput');
+const headerScanBtn = document.getElementById('headerScanBtn');
+const headerScanLabel = document.getElementById('headerScanLabel');
+const settingsScanAllBtn = document.getElementById('settingsScanAllBtn');
+const headerKeyStatus = document.getElementById('headerKeyStatus');
+let modelSearchQuery = '';
+const activeProviderBadge = document.getElementById('activeProviderBadge');
+const apiStatusDot = document.getElementById('apiStatusDot');
+
+const chatContainer = document.getElementById('chatContainer');
+const welcomeScreen = document.getElementById('welcomeScreen');
+const welcomeFreeRadar = document.getElementById('welcomeFreeRadar');
+const welcomeRadarCount = document.getElementById('welcomeRadarCount');
+const welcomeRadarChips = document.getElementById('welcomeRadarChips');
+const messagesList = document.getElementById('messagesList');
+const promptInput = document.getElementById('promptInput');
+const sendBtn = document.getElementById('sendBtn');
+const sendIcon = document.getElementById('sendIcon');
+const stopIcon = document.getElementById('stopIcon');
+
+const modalityWarningBanner = document.getElementById('modalityWarningBanner');
+const modalityWarningIcon = document.getElementById('modalityWarningIcon');
+const modalityWarningText = document.getElementById('modalityWarningText');
+
+const hiveSelectorBar = document.getElementById('hiveSelectorBar');
+const hiveCountTag = document.getElementById('hiveCountTag');
+const hiveModelPills = document.getElementById('hiveModelPills');
+
+const upgradeBanner = document.getElementById('upgradeBanner');
+const upgradeBannerText = document.getElementById('upgradeBannerText');
+const upgradeAcceptBtn = document.getElementById('upgradeAcceptBtn');
+const upgradeDismissBtn = document.getElementById('upgradeDismissBtn');
+
+const modelPicker = document.getElementById('modelPicker');
+const modelTrigger = document.getElementById('modelTrigger');
+const modelMenu = document.getElementById('modelMenu');
+const selectedModalityIcon = document.getElementById('selectedModalityIcon');
+const selectedModelLabel = document.getElementById('selectedModelLabel');
+const selectedProviderTag = document.getElementById('selectedProviderTag');
+const freshContextBtn = document.getElementById('freshContextBtn');
+const composerMemoryBtn = document.getElementById('composerMemoryBtn');
+const regenerateBtn = document.getElementById('regenerateBtn');
+
+const settingsModal = document.getElementById('settingsModal');
+const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+const providerTabsEl = document.getElementById('providerTabs');
+const apiKeyLabel = document.getElementById('apiKeyLabel');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const accountIdGroup = document.getElementById('accountIdGroup');
+const accountIdInput = document.getElementById('accountIdInput');
+const baseUrlInput = document.getElementById('baseUrlInput');
+const fetchModelsBtn = document.getElementById('fetchModelsBtn');
+const fetchStatus = document.getElementById('fetchStatus');
+const settingsDiscoveryBox = document.getElementById('settingsDiscoveryBox');
+const discoveryTitle = document.getElementById('discoveryTitle');
+const discoveryList = document.getElementById('discoveryList');
+const addAllDiscoveredBtn = document.getElementById('addAllDiscoveredBtn');
+const checklistHeaderLabel = document.getElementById('checklistHeaderLabel');
+const modelChecklistEl = document.getElementById('modelChecklist');
+const selectChatOnlyBtn = document.getElementById('selectChatOnlyBtn');
+const selectFreeOnlyBtn = document.getElementById('selectFreeOnlyBtn');
+const selectAllModelsBtn = document.getElementById('selectAllModelsBtn');
+const customModelIdInput = document.getElementById('customModelIdInput');
+const customModelCostInput = document.getElementById('customModelCostInput');
+const addCustomModelBtn = document.getElementById('addCustomModelBtn');
+const exportFullBackupBtn = document.getElementById('exportFullBackupBtn');
+const importBackupFromSettingsBtn = document.getElementById('importBackupFromSettingsBtn');
+const systemPromptInput = document.getElementById('systemPromptInput');
+const toggleKeyVisibility = document.getElementById('toggleKeyVisibility');
+const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+const clearProviderKeyBtn = document.getElementById('clearProviderKeyBtn');
+
+// Memory Modal Elements
+const memoryCountSummary = document.getElementById('memoryCountSummary');
+const openMemoryModalBtn = document.getElementById('openMemoryModalBtn');
+const memoryModal = document.getElementById('memoryModal');
+const closeMemoryModalBtn = document.getElementById('closeMemoryModalBtn');
+const doneMemoryModalBtn = document.getElementById('doneMemoryModalBtn');
+const memoryListEl = document.getElementById('memoryList');
+const manualMemoryInput = document.getElementById('manualMemoryInput');
+const addManualMemoryBtn = document.getElementById('addManualMemoryBtn');
+const clearAllMemoriesBtn = document.getElementById('clearAllMemoriesBtn');
+
+// Initialization
+function init() {
+  updateConnectedStatusUI();
+  updateFreshContextUI();
+  updateMemorySummaryUI();
+  renderProviderTabs();
+  loadProviderIntoForm(editingProviderId);
+  renderModelDropdown();
+  renderHiveModelPills();
+  renderWelcomeFreeRadar();
+  evaluateStrongerModelSuggestion();
+  renderHistory();
+  if (chats.length > 0) {
+    loadChat(chats[0].id);
+  } else {
+    updateExportButtonVisibility();
+  }
+  scanAllConnectedProviders(true);
+}
+
+// ============================================================================
+// FULL HIVE BACKUP, SINGLE-CHAT EXPORT & UNIVERSAL IMPORT (MIGRATION ENGINE)
+// ============================================================================
+
+function downloadFileBlob(contentStr, mimeType, filename) {
+  const blob = new Blob([contentStr], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// Export entire Apiary state (Providers, Keys, Account IDs, Catalog, Memories, Chats, Settings)
+function exportFullHiveBackup() {
+  syncCurrentFormToMemory();
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const backupPayload = {
+    type: 'apiary_full_backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      providers,
+      catalog,
+      discoveredFreePool,
+      userMemories,
+      chats,
+      systemPrompt: localStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT) || '',
+      selectedEntryKey,
+      hiveSelectedKeys: [...hiveSelectedKeys],
+      freshContextMode,
+    },
+  };
+
+  downloadFileBlob(
+    JSON.stringify(backupPayload, null, 2),
+    'application/json;charset=utf-8',
+    `apiary-full-backup-${dateStamp}.json`
+  );
+}
+
+function exportSingleChatJson(chatId) {
+  const chat = chats.find((c) => c.id === chatId);
+  if (!chat || chat.messages.length === 0) return;
+
+  const safeFilename =
+    chat.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'apiary-chat';
+
+  const payload = {
+    type: 'apiary_single_chat',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    chat,
+  };
+
+  downloadFileBlob(
+    JSON.stringify(payload, null, 2),
+    'application/json;charset=utf-8',
+    `${safeFilename}.json`
+  );
+}
+
+function exportSingleChatMarkdown(chatId) {
+  const chat = chats.find((c) => c.id === chatId);
+  if (!chat || chat.messages.length === 0) return;
+
+  const timestamp = new Date().toLocaleString();
+  const lines = [
+    `# ${chat.title}`,
+    `*Exported from Apiary on ${timestamp} • ${chat.messages.length} turns*`,
+    '',
+    '---',
+    '',
+  ];
+
+  chat.messages.forEach((msg) => {
+    if (msg.role === 'user') {
+      lines.push(`### Prompt (You)`);
+      lines.push(msg.content);
+      lines.push('');
+    } else if (msg.role === 'hive') {
+      lines.push(`### 🐝 Hive Mind Comparison`);
+      msg.responses.forEach((r, idx) => {
+        const keptTag = idx === (msg.keptIndex ?? 0) ? ' ★ *(Kept for Thread)*' : '';
+        lines.push(`#### \`${r.model}\`${keptTag}`);
+        lines.push(r.content);
+        lines.push('');
+      });
+      lines.push('---');
+      lines.push('');
+    } else {
+      const modelTag = msg.model || 'Assistant';
+      const freshTag = msg.fresh ? ' *(Fresh Context)*' : '';
+      lines.push(`### Response — \`${modelTag}\`${freshTag}`);
+      lines.push(msg.content);
+      lines.push('');
+      lines.push('---');
+      lines.push('');
+    }
+  });
+
+  const mdContent = lines.join('\n');
+  const safeFilename =
+    chat.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'apiary-export';
+
+  downloadFileBlob(mdContent, 'text/markdown;charset=utf-8', `${safeFilename}.md`);
+}
+
+exportFullBackupBtn.addEventListener('click', exportFullHiveBackup);
+importDataBtn.addEventListener('click', () => importFileInput.click());
+importBackupFromSettingsBtn.addEventListener('click', () => importFileInput.click());
+
+// Parse an Apiary-exported Markdown (.md) file back into a chat object
+function parseApiaryMarkdownToChat(mdText, filename = 'Imported Chat') {
+  const lines = mdText.split(/\r?\n/);
+  let title = filename.replace(/\.md$/i, '').replace(/[-_]+/g, ' ').trim() || 'Imported Chat';
+
+  const headingMatch = lines.find((l) => l.startsWith('# '));
+  if (headingMatch) {
+    title = headingMatch.replace(/^#\s+/, '').trim();
+  }
+
+  const messages = [];
+  let currentRole = null;
+  let currentModel = '';
+  let currentFresh = false;
+  let buffer = [];
+
+  const flushTurn = () => {
+    if (!currentRole) return;
+    // Strip trailing horizontal rule separator if present
+    while (buffer.length > 0 && (buffer[buffer.length - 1].trim() === '' || buffer[buffer.length - 1].trim() === '---')) {
+      buffer.pop();
+    }
+    const content = buffer.join('\n').trim();
+    if (content) {
+      if (currentRole === 'user') {
+        messages.push({ role: 'user', content });
+      } else {
+        messages.push({
+          role: 'assistant',
+          content,
+          model: currentModel || 'Imported',
+          fresh: currentFresh,
+          savedMemories: [],
+        });
+      }
+    }
+    currentRole = null;
+    currentModel = '';
+    currentFresh = false;
+    buffer = [];
+  };
+
+  for (const line of lines) {
+    if (line.startsWith('### Prompt (You)')) {
+      flushTurn();
+      currentRole = 'user';
+      continue;
+    }
+    if (line.startsWith('### Response')) {
+      flushTurn();
+      currentRole = 'assistant';
+      const codeMatch = line.match(/`([^`]+)`/);
+      currentModel = codeMatch ? codeMatch[1] : 'Imported';
+      currentFresh = line.includes('(Fresh Context)');
+      continue;
+    }
+    if (currentRole) {
+      buffer.push(line);
+    }
+  }
+  flushTurn();
+
+  if (messages.length === 0) return null;
+  return {
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+    title,
+    messages,
+  };
+}
+
+function refreshAllUIAfterImport() {
+  updateConnectedStatusUI();
+  updateFreshContextUI();
+  updateMemorySummaryUI();
+  renderProviderTabs();
+  loadProviderIntoForm(editingProviderId);
+  renderModelDropdown();
+  renderHiveModelPills();
+  renderWelcomeFreeRadar();
+  evaluateStrongerModelSuggestion();
+  renderHistory();
+  if (chats.length > 0) {
+    loadChat(chats[0].id);
+  } else {
+    updateExportButtonVisibility();
+  }
+}
+
+importFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  importFileInput.value = '';
+  if (!file) return;
+
+  try {
+    const rawText = await file.text();
+
+    // Case 1: Markdown Chat Import (.md)
+    if (file.name.toLowerCase().endsWith('.md')) {
+      const importedChat = parseApiaryMarkdownToChat(rawText, file.name);
+      if (!importedChat) {
+        alert('Could not find Apiary chat turns (### Prompt / ### Response) in that Markdown file.');
+        return;
+      }
+      chats.unshift(importedChat);
+      activeChatId = importedChat.id;
+      saveChats();
+      loadChat(importedChat.id);
+      alert(`Imported "${importedChat.title}" (${importedChat.messages.length} messages)!`);
+      return;
+    }
+
+    // Case 2: JSON Import (Full Backup or Single Chat)
+    const parsed = JSON.parse(rawText);
+
+    // 2A: Single Chat JSON
+    if (parsed?.type === 'apiary_single_chat' && parsed.chat && Array.isArray(parsed.chat.messages)) {
+      const clonedChat = {
+        ...parsed.chat,
+        id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+      };
+      chats.unshift(clonedChat);
+      activeChatId = clonedChat.id;
+      saveChats();
+      loadChat(clonedChat.id);
+      alert(`Imported chat "${clonedChat.title}" (${clonedChat.messages.length} messages)!`);
+      return;
+    }
+
+    // 2B: Full Apiary Hive Backup JSON
+    const backupData = parsed?.type === 'apiary_full_backup' ? parsed.data : parsed;
+    if (!backupData || (!backupData.providers && !backupData.chats && !backupData.userMemories)) {
+      alert('Unrecognized JSON format. Please select an Apiary backup or chat export file.');
+      return;
+    }
+
+    const hasExistingData =
+      chats.length > 0 ||
+      userMemories.length > 0 ||
+      Object.values(providers).some((p) => p.id !== 'custom' && p.apiKey);
+
+    let replaceAll = true;
+    if (hasExistingData) {
+      replaceAll = !confirm(
+        'Click OK to MERGE this backup with your current chats, memories & keys (recommended).\n\nClick Cancel to REPLACE everything with the backup.'
+      );
+    }
+
+    if (replaceAll) {
+      if (backupData.providers) {
+        for (const [id, preset] of Object.entries(PROVIDER_PRESETS)) {
+          providers[id] = {
+            id,
+            name: preset.name,
+            apiKey: backupData.providers[id]?.apiKey || '',
+            accountId: backupData.providers[id]?.accountId || '',
+            baseUrl: backupData.providers[id]?.baseUrl || preset.defaultUrl,
+          };
+        }
+      }
+      if (Array.isArray(backupData.catalog)) catalog = backupData.catalog;
+      if (Array.isArray(backupData.discoveredFreePool)) discoveredFreePool = backupData.discoveredFreePool;
+      if (Array.isArray(backupData.userMemories)) userMemories = backupData.userMemories;
+      if (Array.isArray(backupData.chats)) chats = backupData.chats;
+      if (typeof backupData.systemPrompt === 'string') {
+        localStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, backupData.systemPrompt);
+      }
+      if (backupData.selectedEntryKey) selectedEntryKey = backupData.selectedEntryKey;
+      if (Array.isArray(backupData.hiveSelectedKeys)) hiveSelectedKeys = new Set(backupData.hiveSelectedKeys);
+      if (typeof backupData.freshContextMode === 'boolean') freshContextMode = backupData.freshContextMode;
+    } else {
+      // Merge mode: fill missing keys, deduplicate catalog/memories, prepend non-duplicate chats
+      if (backupData.providers) {
+        for (const [id, incoming] of Object.entries(backupData.providers)) {
+          if (!providers[id]) continue;
+          if (!providers[id].apiKey && incoming.apiKey) providers[id].apiKey = incoming.apiKey;
+          if (!providers[id].accountId && incoming.accountId) providers[id].accountId = incoming.accountId;
+          if (incoming.baseUrl) providers[id].baseUrl = incoming.baseUrl;
+        }
+      }
+      if (Array.isArray(backupData.catalog)) {
+        const existingModelKeys = new Set(catalog.map((m) => `${m.providerId}::${m.id}`));
+        backupData.catalog.forEach((m) => {
+          if (!existingModelKeys.has(`${m.providerId}::${m.id}`)) {
+            catalog.push(m);
+          }
+        });
+      }
+      if (Array.isArray(backupData.userMemories)) {
+        const existingMemTexts = new Set(userMemories.map((m) => m.text.toLowerCase()));
+        backupData.userMemories.forEach((m) => {
+          if (m?.text && !existingMemTexts.has(m.text.toLowerCase())) {
+            userMemories.push(m);
+          }
+        });
+      }
+      if (Array.isArray(backupData.chats)) {
+        const existingChatIds = new Set(chats.map((c) => c.id));
+        const incomingChats = backupData.chats.map((c) =>
+          existingChatIds.has(c.id)
+            ? { ...c, id: c.id + '_' + Math.random().toString(36).slice(2, 5) }
+            : c
+        );
+        chats = [...incomingChats, ...chats];
+      }
+      if (backupData.systemPrompt && !localStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT)) {
+        localStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, backupData.systemPrompt);
+      }
+    }
+
+    // Persist merged/replaced state to localStorage
+    localStorage.setItem(STORAGE_KEYS.PROVIDERS, JSON.stringify(providers));
+    localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(catalog));
+    localStorage.setItem(STORAGE_KEYS.DISCOVERED_FREE, JSON.stringify(discoveredFreePool));
+    localStorage.setItem(STORAGE_KEYS.MEMORIES, JSON.stringify(userMemories));
+    localStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(chats));
+    localStorage.setItem(STORAGE_KEYS.SELECTED_KEY, selectedEntryKey);
+    localStorage.setItem(STORAGE_KEYS.HIVE_SELECTED, JSON.stringify([...hiveSelectedKeys]));
+    localStorage.setItem(STORAGE_KEYS.FRESH_CONTEXT, freshContextMode.toString());
+
+    refreshAllUIAfterImport();
+    alert(
+      `Restored ${chats.length} chat(s) and ${userMemories.length} memory fact(s) successfully!`
+    );
+  } catch (err) {
+    alert(`Import failed: ${err.message}`);
+  }
+});
+
+// ============================================================================
+// CROSS-CHAT PERSISTENT MEMORY ENGINE
+// ============================================================================
+
+function saveMemoriesToStorage() {
+  localStorage.setItem(STORAGE_KEYS.MEMORIES, JSON.stringify(userMemories));
+  updateMemorySummaryUI();
+}
+
+function updateMemorySummaryUI() {
+  const count = userMemories.length;
+  if (memoryCountSummary) {
+    memoryCountSummary.textContent =
+      count === 1 ? '1 fact saved across chats' : `${count} facts saved across chats`;
+  }
+  if (composerMemoryBtn) {
+    composerMemoryBtn.textContent = `🧠 Memories (${count})`;
+  }
+}
+
+function addUserMemoryFact(factText) {
+  const cleaned = factText.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return false;
+
+  const exists = userMemories.some((m) => m.text.toLowerCase() === cleaned.toLowerCase());
+  if (exists) return true;
+
+  userMemories.unshift({
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+    text: cleaned,
+    createdAt: new Date().toLocaleDateString(),
+  });
+  saveMemoriesToStorage();
+  return true;
+}
+
+function stripStreamingMemoryTags(rawText) {
+  return rawText
+    .replace(/\[SAVE_MEMORY:\s*[\s\S]*?\]/gi, '')
+    .replace(/\[SAVE_MEMORY:[^\]]*$/gi, '')
+    .trim();
+}
+
+function extractAndSaveMemories(rawText) {
+  const regex = /\[SAVE_MEMORY:\s*([\s\S]*?)\]/gi;
+  const extracted = [];
+  let match;
+
+  while ((match = regex.exec(rawText)) !== null) {
+    const fact = match[1].trim();
+    if (fact) {
+      addUserMemoryFact(fact);
+      extracted.push(fact);
+    }
+  }
+
+  const cleanText = rawText.replace(/\[SAVE_MEMORY:\s*[\s\S]*?\]/gi, '').trim();
+  return { cleanText, savedFacts: extracted };
+}
+
+function buildEffectiveSystemPrompt(modelIdentityLine = '') {
+  const parts = [];
+
+  if (modelIdentityLine) {
+    parts.push(modelIdentityLine);
+  }
+
+  const customSystem = localStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT)?.trim();
+  if (customSystem) {
+    parts.push(customSystem);
+  }
+
+  if (userMemories.length > 0) {
+    const memoryBullets = userMemories.map((m) => `- ${m.text}`).join('\n');
+    parts.push(`Persistent User Memory (facts to remember across chats):\n${memoryBullets}`);
+  }
+
+  parts.push(
+    'Formatting Style: Use *word* for italics, _word_ for bold, and *_word_* for bold italics (do not nest extra * or _ inside *_..._*).'
+  );
+
+  parts.push(
+    'Memory Instruction: If the user asks you to save or remember something, include [SAVE_MEMORY: 1-3 line concise fact] in your response.'
+  );
+
+  return parts.join('\n\n');
+}
+
+function renderMemoryModalList() {
+  memoryListEl.innerHTML = '';
+  if (userMemories.length === 0) {
+    memoryListEl.innerHTML =
+      '<div style="padding:14px;font-size:0.8rem;color:var(--text-secondary);text-align:center;">No memories saved yet. Ask any model to "remember" a preference or add one below.</div>';
+    return;
+  }
+
+  userMemories.forEach((mem) => {
+    const item = document.createElement('div');
+    item.className = 'memory-item';
+    item.innerHTML = `
+      <div style="flex:1;min-width:0;">
+        <div class="memory-item-text">${escapeHtml(mem.text)}</div>
+        <div class="memory-item-date">Saved ${escapeHtml(mem.createdAt || 'recently')}</div>
+      </div>
+      <button type="button" class="delete-model-btn" title="Delete memory">✕</button>
+    `;
+
+    item.querySelector('.delete-model-btn').addEventListener('click', () => {
+      userMemories = userMemories.filter((m) => m.id !== mem.id);
+      saveMemoriesToStorage();
+      renderMemoryModalList();
+    });
+
+    memoryListEl.appendChild(item);
+  });
+}
+
+function openMemoryModal() {
+  renderMemoryModalList();
+  memoryModal.classList.remove('hidden');
+}
+
+openMemoryModalBtn.addEventListener('click', openMemoryModal);
+closeMemoryModalBtn.addEventListener('click', () => memoryModal.classList.add('hidden'));
+doneMemoryModalBtn.addEventListener('click', () => memoryModal.classList.add('hidden'));
+
+memoryModal.addEventListener('click', (e) => {
+  if (e.target === memoryModal) memoryModal.classList.add('hidden');
+});
+
+addManualMemoryBtn.addEventListener('click', () => {
+  const val = manualMemoryInput.value.trim();
+  if (!val) return;
+  addUserMemoryFact(val);
+  manualMemoryInput.value = '';
+  renderMemoryModalList();
+});
+
+manualMemoryInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    addManualMemoryBtn.click();
+  }
+});
+
+clearAllMemoriesBtn.addEventListener('click', () => {
+  userMemories = [];
+  saveMemoriesToStorage();
+  renderMemoryModalList();
+});
+
+// ============================================================================
+// PROVIDER & MODEL HELPERS
+// ============================================================================
+
+function isProviderConfigured(providerId) {
+  const prov = providers[providerId];
+  const preset = PROVIDER_PRESETS[providerId];
+  if (!prov || !preset) return false;
+  if (providerId === 'custom') return true;
+  if (!prov.apiKey?.trim()) return false;
+  if (preset.requiresAccountId && !prov.accountId?.trim()) return false;
+  return true;
+}
+
+function resolveProviderBaseUrl(provider) {
+  const preset = PROVIDER_PRESETS[provider.id];
+  let url = (provider.baseUrl || preset.defaultUrl).trim().replace(/\/$/, '');
+  if (url.includes('{accountId}')) {
+    url = url.replace('{accountId}', (provider.accountId || '').trim());
+  }
+  return url;
+}
+
+function estimateModelPower(id) {
+  const lower = id.toLowerCase();
+  if (lower.includes('ultra') || lower.includes('550b') || lower.includes('405b') || lower.includes('671b')) return 94;
+  if (lower.includes('astra') || lower.includes('fable') || lower.includes('opus')) return 95;
+  if (lower.includes('super') || lower.includes('large') || lower.includes('120b') || lower.includes('235b')) return 90;
+  if (lower.includes('carbon') || lower.includes('sonnet') || lower.includes('pro')) return 88;
+  if (lower.includes('scout') || lower.includes('maverick')) return 86;
+  if (lower.includes('70b') || lower.includes('72b') || lower.includes('neon') || lower.includes('step-5')) return 85;
+  if (lower.includes('openrouter/free') || lower.includes('qwq-32b') || lower.includes('32b')) return 84;
+  if (lower.includes('deepseek') || lower.includes('kimi') || lower.includes('glm')) return 83;
+  if (lower.includes('lightning') || lower.includes('30b') || lower.includes('31b') || lower.includes('27b') || lower.includes('26b')) return 81;
+  if (lower.includes('luna') || lower.includes('3-8-flash') || lower.includes('20b') || lower.includes('12b')) return 79;
+  if (lower.includes('ergo') || lower.includes('small')) return 75;
+  if (lower.includes('bolt') || lower.includes('e4b') || lower.includes('8b') || lower.includes('7b')) return 72;
+  if (lower.includes('lite') || lower.includes('nano') || lower.includes('mini') || lower.includes('1.7b')) return 68;
+  return 76;
+}
+
+function getEntryKey(item) {
+  return `${item.providerId}::${item.id}`;
+}
+
+function getSelectedModelObj() {
+  const available = getAvailableModelsForDropdown();
+  const exact = available.find((m) => getEntryKey(m) === selectedEntryKey);
+  if (exact) return exact;
+  if (available.length > 0) {
+    selectedEntryKey = getEntryKey(available[0]);
+    localStorage.setItem(STORAGE_KEYS.SELECTED_KEY, selectedEntryKey);
+    return available[0];
+  }
+  return catalog[0];
+}
+
+function getAvailableModelsForDropdown() {
+  const configuredProviderIds = new Set(
+    Object.keys(PROVIDER_PRESETS).filter((id) => isProviderConfigured(id))
+  );
+
+  let enabled = catalog.filter((m) => m.enabled && configuredProviderIds.has(m.providerId));
+  if (enabled.length === 0) {
+    enabled = catalog.filter((m) => m.enabled);
+  }
+  if (enabled.length === 0) {
+    enabled = [...catalog];
+  }
+
+  return enabled.sort((a, b) => {
+    if (a.cost !== b.cost) return a.cost - b.cost;
+    return a.label.localeCompare(b.label);
+  });
+}
+
+function updateConnectedStatusUI() {
+  const connectedList = Object.values(providers).filter(
+    (p) => p.id !== 'custom' && isProviderConfigured(p.id)
+  );
+  systemPromptInput.value = localStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT) || '';
+
+  if (connectedList.length > 0) {
+    apiStatusDot.classList.add('connected');
+    headerKeyStatus.textContent =
+      connectedList.length === 1
+        ? `${connectedList[0].name}: ${connectedList[0].apiKey.slice(0, 6)}...`
+        : `${connectedList.length} APIs Connected`;
+  } else {
+    apiStatusDot.classList.remove('connected');
+    headerKeyStatus.textContent = 'Set API Keys';
+  }
+}
+
+function updateExportButtonVisibility() {
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  const hasMessages = Boolean(currentChat && currentChat.messages.length > 0);
+  if (regenerateBtn) {
+    const hasUserTurn = hasMessages && currentChat.messages.some((m) => m.role === 'user');
+    regenerateBtn.disabled = !hasUserTurn || Boolean(abortController);
+  }
+}
+
+function retryFromMessageIndex(msgIndex) {
+  if (abortController) return;
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  if (!currentChat || !currentChat.messages[msgIndex]) return;
+
+  // Walk backwards from the clicked AI reply to find the user prompt that triggered it
+  let userIdx = msgIndex - 1;
+  while (userIdx >= 0 && currentChat.messages[userIdx].role !== 'user') {
+    userIdx--;
+  }
+  if (userIdx < 0) return;
+
+  const promptToResend = currentChat.messages[userIdx].content;
+
+  // Slice off that user turn and any replies after it, then re-send with the active model
+  currentChat.messages = currentChat.messages.slice(0, userIdx);
+  saveChats();
+
+  if (currentChat.messages.length === 0) {
+    messagesList.innerHTML = '';
+    welcomeScreen.classList.remove('hidden');
+  } else {
+    loadChat(activeChatId);
+  }
+
+  promptInput.value = promptToResend;
+  autoResizeTextarea();
+  if (hiveModeActive) {
+    sendHiveFanOutMessage();
+  } else {
+    sendMessage();
+  }
+}
+
+// Fresh Context Toggle
+function updateFreshContextUI() {
+  if (freshContextMode) {
+    freshContextBtn.classList.add('active');
+    freshContextBtn.textContent = '⚡ Fresh Context: On';
+  } else {
+    freshContextBtn.classList.remove('active');
+    freshContextBtn.textContent = '⚡ Fresh Context: Off';
+  }
+}
+
+freshContextBtn.addEventListener('click', () => {
+  freshContextMode = !freshContextMode;
+  localStorage.setItem(STORAGE_KEYS.FRESH_CONTEXT, freshContextMode.toString());
+  updateFreshContextUI();
+});
+
+// Hive Mind Split-Screen Fan-Out Toggle
+hiveModeBtn.addEventListener('click', () => {
+  hiveModeActive = !hiveModeActive;
+  if (hiveModeActive) {
+    hiveModeBtn.classList.add('active');
+    hiveModeBtn.textContent = '🐝 Hive Mind: On';
+    hiveSelectorBar.classList.remove('hidden');
+    modelPicker.classList.add('hidden');
+    messagesList.classList.add('hive-expanded');
+    activeProviderBadge.textContent = 'Hive Fan-Out';
+    ensureDefaultHiveSelection();
+    renderHiveModelPills();
+  } else {
+    hiveModeBtn.classList.remove('active');
+    hiveModeBtn.textContent = '🐝 Hive Mind: Off';
+    hiveSelectorBar.classList.add('hidden');
+    modelPicker.classList.remove('hidden');
+    messagesList.classList.remove('hive-expanded');
+    renderModelDropdown();
+  }
+  updateModalityWarningBanner();
+});
+
+function ensureDefaultHiveSelection() {
+  const available = getAvailableModelsForDropdown().filter((m) => detectModelModality(m.id).isChat);
+  const validSet = new Set(available.map((m) => getEntryKey(m)));
+  hiveSelectedKeys = new Set([...hiveSelectedKeys].filter((k) => validSet.has(k)));
+
+  if (hiveSelectedKeys.size < 2) {
+    for (const m of available) {
+      hiveSelectedKeys.add(getEntryKey(m));
+      if (hiveSelectedKeys.size >= Math.min(3, available.length)) break;
+    }
+    localStorage.setItem(STORAGE_KEYS.HIVE_SELECTED, JSON.stringify([...hiveSelectedKeys]));
+  }
+}
+
+function renderHiveModelPills() {
+  const available = getAvailableModelsForDropdown();
+  hiveModelPills.innerHTML = '';
+
+  available.forEach((model) => {
+    const key = getEntryKey(model);
+    const isSelected = hiveSelectedKeys.has(key);
+    const mod = detectModelModality(model.id);
+    const provName = PROVIDER_PRESETS[model.providerId]?.name || model.providerId;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `hive-pill ${isSelected ? 'selected' : ''}`;
+    btn.innerHTML = `
+      <span>${isSelected ? '✓' : '+'}</span>
+      <span>${mod.icon} ${escapeHtml(model.label)}</span>
+      <span style="opacity:0.65;">(${escapeHtml(provName)})</span>
+    `;
+
+    btn.addEventListener('click', () => {
+      if (hiveSelectedKeys.has(key)) {
+        if (hiveSelectedKeys.size > 1) {
+          hiveSelectedKeys.delete(key);
+        }
+      } else {
+        if (hiveSelectedKeys.size >= 4) {
+          const oldest = hiveSelectedKeys.values().next().value;
+          hiveSelectedKeys.delete(oldest);
+        }
+        hiveSelectedKeys.add(key);
+      }
+      localStorage.setItem(STORAGE_KEYS.HIVE_SELECTED, JSON.stringify([...hiveSelectedKeys]));
+      renderHiveModelPills();
+      updateModalityWarningBanner();
+    });
+
+    hiveModelPills.appendChild(btn);
+  });
+
+  hiveCountTag.textContent = `${hiveSelectedKeys.size}/4 selected`;
+}
+
+// Non-Text Modality Warning Banner
+function updateModalityWarningBanner() {
+  if (hiveModeActive) {
+    const selectedModels = getAvailableModelsForDropdown().filter((m) => hiveSelectedKeys.has(getEntryKey(m)));
+    const nonText = selectedModels.find((m) => !detectModelModality(m.id).isChat);
+    if (nonText) {
+      const mod = detectModelModality(nonText.id);
+      modalityWarningIcon.textContent = mod.icon;
+      modalityWarningText.innerHTML = `<strong>${escapeHtml(nonText.label)}</strong> (${mod.badge}) ${mod.warning}`;
+      modalityWarningBanner.classList.remove('hidden');
+      return;
+    }
+    modalityWarningBanner.classList.add('hidden');
+    return;
+  }
+
+  const current = getSelectedModelObj();
+  if (!current) {
+    modalityWarningBanner.classList.add('hidden');
+    return;
+  }
+
+  const mod = detectModelModality(current.id);
+  if (!mod.isChat) {
+    modalityWarningIcon.textContent = mod.icon;
+    modalityWarningText.innerHTML = `<strong>Heads up (${mod.badge}):</strong> <code>${escapeHtml(current.id)}</code> ${mod.warning}`;
+    modalityWarningBanner.classList.remove('hidden');
+  } else {
+    modalityWarningBanner.classList.add('hidden');
+  }
+}
+
+// Render Provider Tabs inside Settings
+function renderProviderTabs() {
+  providerTabsEl.innerHTML = '';
+  Object.values(PROVIDER_PRESETS).forEach((preset) => {
+    const configured = preset.id !== 'custom' && isProviderConfigured(preset.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `provider-tab ${preset.id === editingProviderId ? 'active' : ''}`;
+    btn.innerHTML = `
+      <span class="tab-dot ${configured ? 'has-key' : ''}"></span>
+      <span>${escapeHtml(preset.name)}</span>
+    `;
+
+    btn.addEventListener('click', () => {
+      syncCurrentFormToMemory();
+      editingProviderId = preset.id;
+      fetchStatus.textContent = '';
+      renderProviderTabs();
+      loadProviderIntoForm(editingProviderId);
+    });
+
+    providerTabsEl.appendChild(btn);
+  });
+}
+
+function syncCurrentFormToMemory() {
+  if (!providers[editingProviderId]) return;
+  providers[editingProviderId].apiKey = apiKeyInput.value.trim();
+  providers[editingProviderId].accountId = accountIdInput.value.trim();
+  providers[editingProviderId].baseUrl =
+    baseUrlInput.value.trim() || PROVIDER_PRESETS[editingProviderId].defaultUrl;
+}
+
+function loadProviderIntoForm(providerId) {
+  const preset = PROVIDER_PRESETS[providerId];
+  const state = providers[providerId];
+
+  apiKeyLabel.textContent =
+    providerId === 'cloudflare' ? 'Cloudflare Workers AI API Token' : `${preset.name} API Key`;
+  apiKeyInput.placeholder = preset.placeholder;
+  apiKeyInput.value = state.apiKey || '';
+
+  if (preset.requiresAccountId) {
+    accountIdGroup.classList.remove('hidden');
+    accountIdInput.value = state.accountId || '';
+  } else {
+    accountIdGroup.classList.add('hidden');
+    accountIdInput.value = '';
+  }
+
+  baseUrlInput.value = state.baseUrl || preset.defaultUrl;
+  checklistHeaderLabel.textContent = `Your Saved Models for ${preset.name}`;
+  renderSettingsDiscoveryShelf(providerId);
+  renderModelChecklist(providerId);
+}
+
+// Render Detected Free Chat LLMs Shelf inside Settings
+function renderSettingsDiscoveryShelf(providerId) {
+  const savedIds = new Set(catalog.filter((m) => m.providerId === providerId).map((m) => m.id));
+  const unaddedFree = discoveredFreePool.filter(
+    (m) => m.providerId === providerId && !savedIds.has(m.id) && detectModelModality(m.id).isChat
+  );
+
+  if (unaddedFree.length === 0) {
+    settingsDiscoveryBox.classList.add('hidden');
+    return;
+  }
+
+  settingsDiscoveryBox.classList.remove('hidden');
+  discoveryTitle.textContent = `✦ ${unaddedFree.length} Free Chat LLMs Found on ${PROVIDER_PRESETS[providerId].name}`;
+  discoveryList.innerHTML = '';
+
+  unaddedFree.forEach((item) => {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'discovery-pill';
+    pill.title = `Click to add ${item.id} to your checklist`;
+    pill.innerHTML = `<span>+ ${escapeHtml(item.label)}</span>`;
+    pill.addEventListener('click', () => {
+      addModelToCatalog({ ...item, enabled: true });
+      renderSettingsDiscoveryShelf(providerId);
+      renderModelChecklist(providerId);
+    });
+    discoveryList.appendChild(pill);
+  });
+}
+
+addAllDiscoveredBtn.addEventListener('click', () => {
+  const savedIds = new Set(catalog.filter((m) => m.providerId === editingProviderId).map((m) => m.id));
+  discoveredFreePool
+    .filter(
+      (m) =>
+        m.providerId === editingProviderId &&
+        !savedIds.has(m.id) &&
+        detectModelModality(m.id).isChat
+    )
+    .forEach((item) => addModelToCatalog({ ...item, enabled: true }));
+
+  renderSettingsDiscoveryShelf(editingProviderId);
+  renderModelChecklist(editingProviderId);
+});
+
+function addModelToCatalog(modelObj) {
+  const existing = catalog.find((m) => m.providerId === modelObj.providerId && m.id === modelObj.id);
+  if (existing) {
+    existing.enabled = true;
+  } else {
+    catalog.push({
+      providerId: modelObj.providerId,
+      id: modelObj.id,
+      label: modelObj.label || formatPrettyName(modelObj.id),
+      cost: modelObj.cost ?? 0,
+      priceLabel: modelObj.priceLabel || (modelObj.providerId === 'cloudflare' ? 'Free (10K Neurons)' : 'Free'),
+      power: modelObj.power || estimateModelPower(modelObj.id),
+      enabled: modelObj.enabled ?? true,
+    });
+  }
+}
+
+// Render Checklist for Currently Selected Provider Tab
+function renderModelChecklist(providerId) {
+  const providerModels = catalog
+    .filter((m) => m.providerId === providerId)
+    .sort((a, b) => (a.cost !== b.cost ? a.cost - b.cost : a.label.localeCompare(b.label)));
+
+  modelChecklistEl.innerHTML = '';
+
+  if (providerModels.length === 0) {
+    modelChecklistEl.innerHTML =
+      '<div style="padding:12px;font-size:0.8rem;color:var(--text-secondary);">No saved models for this provider. Click Scan Free LLMs or add a model ID below.</div>';
+    return;
+  }
+
+  providerModels.forEach((model) => {
+    const mod = detectModelModality(model.id);
+    const row = document.createElement('div');
+    row.className = 'checklist-item';
+    row.innerHTML = `
+      <input type="checkbox" ${model.enabled ? 'checked' : ''} />
+      <div class="checklist-info">
+        <div class="checklist-title">${mod.icon} ${escapeHtml(model.label)}</div>
+        <div class="checklist-sub">${escapeHtml(model.id)}</div>
+      </div>
+      ${!mod.isChat ? `<span class="modality-pill">${escapeHtml(mod.badge)}</span>` : ''}
+      <span class="model-tag ${getTierClass(model.cost)}">${escapeHtml(model.priceLabel)}</span>
+      <button type="button" class="delete-model-btn" title="Remove model from list">✕</button>
+    `;
+
+    const checkbox = row.querySelector('input');
+    const infoEl = row.querySelector('.checklist-info');
+    const deleteBtn = row.querySelector('.delete-model-btn');
+
+    checkbox.addEventListener('change', () => {
+      model.enabled = checkbox.checked;
+    });
+
+    infoEl.addEventListener('click', () => {
+      checkbox.checked = !checkbox.checked;
+      model.enabled = checkbox.checked;
+    });
+
+    deleteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      catalog = catalog.filter((m) => !(m.providerId === model.providerId && m.id === model.id));
+      renderSettingsDiscoveryShelf(providerId);
+      renderModelChecklist(providerId);
+    });
+
+    modelChecklistEl.appendChild(row);
+  });
+}
+
+// Render Prompt Box Dropdown
+function renderModelDropdown() {
+  const listToRender = getAvailableModelsForDropdown();
+  const activeObj = getSelectedModelObj();
+
+  if (activeObj) {
+    const providerName = PROVIDER_PRESETS[activeObj.providerId]?.name || activeObj.providerId;
+    const mod = detectModelModality(activeObj.id);
+    selectedModalityIcon.textContent = mod.icon;
+    selectedModelLabel.textContent = activeObj.label;
+    selectedProviderTag.textContent = providerName;
+    if (!hiveModeActive) {
+      activeProviderBadge.textContent = providerName;
+    }
+  }
+
+  updateModalityWarningBanner();
+
+  modelMenu.innerHTML = `
+    <div class="model-menu-search-wrap">
+      <input
+        type="text"
+        class="model-menu-search"
+        id="modelMenuSearchInput"
+        placeholder="🔍 Search models or providers..."
+        value="${escapeHtml(modelSearchQuery)}"
+        autocomplete="off"
+      />
+    </div>
+    <div class="model-menu-header">
+      <span>All Enabled Models</span>
+      <span>Cheapest → Expensive</span>
+    </div>
+    <div id="modelMenuItemsContainer" style="display:flex;flex-direction:column;gap:4px;"></div>
+  `;
+
+  const searchInputEl = modelMenu.querySelector('#modelMenuSearchInput');
+  const itemsContainer = modelMenu.querySelector('#modelMenuItemsContainer');
+
+  const renderFilteredOptions = () => {
+    const q = modelSearchQuery.trim().toLowerCase();
+    const filtered = q
+      ? listToRender.filter((m) => {
+          const provName = (PROVIDER_PRESETS[m.providerId]?.name || m.providerId).toLowerCase();
+          return (
+            m.label.toLowerCase().includes(q) ||
+            m.id.toLowerCase().includes(q) ||
+            provName.includes(q)
+          );
+        })
+      : listToRender;
+
+    itemsContainer.innerHTML = '';
+    if (filtered.length === 0) {
+      itemsContainer.innerHTML =
+        '<div style="padding:12px;font-size:0.8rem;color:var(--text-secondary);text-align:center;">No matching models found.</div>';
+      return;
+    }
+
+    filtered.forEach((model) => {
+      const entryKey = getEntryKey(model);
+      const isActive = entryKey === selectedEntryKey;
+      const providerName = PROVIDER_PRESETS[model.providerId]?.name || model.providerId;
+      const mod = detectModelModality(model.id);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `model-option ${isActive ? 'active' : ''}`;
+      btn.innerHTML = `
+        <div class="model-option-header">
+          <span class="model-name">${mod.icon} ${escapeHtml(model.label)}</span>
+          <div class="option-badges">
+            ${!mod.isChat ? `<span class="modality-pill">${escapeHtml(mod.badge)}</span>` : ''}
+            <span class="provider-pill">${escapeHtml(providerName)}</span>
+            <span class="model-tag ${getTierClass(model.cost)}">${escapeHtml(model.priceLabel)}</span>
+          </div>
+        </div>
+        <div class="model-desc">${escapeHtml(model.id)}</div>
+      `;
+
+      btn.addEventListener('click', () => {
+        selectedEntryKey = entryKey;
+        localStorage.setItem(STORAGE_KEYS.SELECTED_KEY, selectedEntryKey);
+        modelSearchQuery = '';
+        renderModelDropdown();
+        evaluateStrongerModelSuggestion();
+        modelMenu.classList.remove('open');
+      });
+
+      itemsContainer.appendChild(btn);
+    });
+  };
+
+  searchInputEl.addEventListener('click', (e) => e.stopPropagation());
+  searchInputEl.addEventListener('input', (e) => {
+    modelSearchQuery = e.target.value;
+    renderFilteredOptions();
+  });
+
+  renderFilteredOptions();
+}
+
+// Welcome Screen Free Radar
+function renderWelcomeFreeRadar() {
+  const connectedProviderIds = new Set(
+    Object.keys(PROVIDER_PRESETS).filter((id) => id !== 'custom' && isProviderConfigured(id))
+  );
+
+  const enabledKeys = new Set(catalog.filter((m) => m.enabled).map((m) => getEntryKey(m)));
+
+  const candidates = discoveredFreePool
+    .filter(
+      (m) =>
+        connectedProviderIds.has(m.providerId) &&
+        !enabledKeys.has(getEntryKey(m)) &&
+        detectModelModality(m.id).isChat
+    )
+    .sort((a, b) => (b.power || 75) - (a.power || 75))
+    .slice(0, 6);
+
+  if (candidates.length === 0) {
+    welcomeFreeRadar.classList.add('hidden');
+    return;
+  }
+
+  welcomeFreeRadar.classList.remove('hidden');
+  welcomeRadarCount.textContent = `${candidates.length} ready to add`;
+  welcomeRadarChips.innerHTML = '';
+
+  candidates.forEach((item) => {
+    const provName = PROVIDER_PRESETS[item.providerId]?.name || item.providerId;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'radar-chip';
+    chip.innerHTML = `
+      <span class="radar-plus">+</span>
+      <span>${escapeHtml(item.label)}</span>
+      <span class="radar-prov">(${escapeHtml(provName)})</span>
+    `;
+    chip.addEventListener('click', () => {
+      addModelToCatalog({ ...item, enabled: true });
+      selectedEntryKey = getEntryKey(item);
+      localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(catalog));
+      localStorage.setItem(STORAGE_KEYS.SELECTED_KEY, selectedEntryKey);
+      renderModelDropdown();
+      renderHiveModelPills();
+      renderWelcomeFreeRadar();
+      evaluateStrongerModelSuggestion();
+    });
+    welcomeRadarChips.appendChild(chip);
+  });
+}
+
+// Evaluate if a stronger FREE Chat LLM is available on connected APIs
+function evaluateStrongerModelSuggestion() {
+  const current = getSelectedModelObj();
+  if (!current || hiveModeActive) {
+    upgradeBanner.classList.add('hidden');
+    return;
+  }
+
+  const connectedProviderIds = new Set(
+    Object.keys(PROVIDER_PRESETS).filter((id) => id !== 'custom' && isProviderConfigured(id))
+  );
+
+  const allFreeCandidates = new Map();
+  discoveredFreePool.forEach((m) => {
+    if (connectedProviderIds.has(m.providerId) && detectModelModality(m.id).isChat) {
+      allFreeCandidates.set(getEntryKey(m), m);
+    }
+  });
+  catalog.forEach((m) => {
+    if (m.cost === 0 && connectedProviderIds.has(m.providerId) && !m.enabled && detectModelModality(m.id).isChat) {
+      allFreeCandidates.set(getEntryKey(m), m);
+    }
+  });
+
+  const currentPower = current.power || estimateModelPower(current.id);
+  let bestCandidate = null;
+
+  for (const [key, candidate] of allFreeCandidates.entries()) {
+    if (key === getEntryKey(current)) continue;
+    if (dismissedSuggestions.has(key)) continue;
+
+    const inDropdown = catalog.some((m) => getEntryKey(m) === key && m.enabled);
+    if (inDropdown) continue;
+
+    const candPower = candidate.power || estimateModelPower(candidate.id);
+    if (candPower > currentPower + 2) {
+      if (!bestCandidate || candPower > (bestCandidate.power || 0)) {
+        bestCandidate = candidate;
+      }
+    }
+  }
+
+  if (!bestCandidate) {
+    currentRecommendedUpgrade = null;
+    upgradeBanner.classList.add('hidden');
+    return;
+  }
+
+  const candPower = bestCandidate.power || estimateModelPower(bestCandidate.id);
+  const pctStronger = Math.max(3, Math.round(((candPower - currentPower) / currentPower) * 100));
+  const provName = PROVIDER_PRESETS[bestCandidate.providerId]?.name || bestCandidate.providerId;
+
+  currentRecommendedUpgrade = bestCandidate;
+  upgradeBannerText.innerHTML = `
+    ✦ <strong>${escapeHtml(bestCandidate.label)}</strong> (${escapeHtml(provName)} • Free) is
+    <span class="gain-pill">~${pctStronger}% stronger</span> than ${escapeHtml(current.label)} — add to your dropdown to use!
+  `;
+  upgradeBanner.classList.remove('hidden');
+}
+
+upgradeAcceptBtn.addEventListener('click', () => {
+  if (!currentRecommendedUpgrade) return;
+  addModelToCatalog({ ...currentRecommendedUpgrade, enabled: true });
+  selectedEntryKey = getEntryKey(currentRecommendedUpgrade);
+  localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(catalog));
+  localStorage.setItem(STORAGE_KEYS.SELECTED_KEY, selectedEntryKey);
+
+  renderModelDropdown();
+  renderHiveModelPills();
+  renderWelcomeFreeRadar();
+  evaluateStrongerModelSuggestion();
+});
+
+upgradeDismissBtn.addEventListener('click', () => {
+  if (currentRecommendedUpgrade) {
+    dismissedSuggestions.add(getEntryKey(currentRecommendedUpgrade));
+    localStorage.setItem(STORAGE_KEYS.DISMISSED_SUGGESTIONS, JSON.stringify([...dismissedSuggestions]));
+  }
+  upgradeBanner.classList.add('hidden');
+});
+
+function getTierClass(cost) {
+  if (cost === 0) return 'free';
+  if (cost <= 3.0) return 'mid';
+  return 'pro';
+}
+
+function inferModelMetadata(apiModelObj, providerId) {
+  const id = typeof apiModelObj === 'string' ? apiModelObj : apiModelObj.id || apiModelObj.name;
+  const lower = id.toLowerCase();
+  const power = estimateModelPower(id);
+
+  if (providerId === 'nvidia') {
+    return {
+      providerId,
+      id,
+      label: formatPrettyName(id),
+      cost: 0,
+      priceLabel: 'Free',
+      power,
+    };
+  }
+
+  if (providerId === 'cloudflare') {
+    return {
+      providerId,
+      id,
+      label: formatPrettyName(id),
+      cost: 0,
+      priceLabel: 'Free (10K Neurons)',
+      power,
+    };
+  }
+
+  const apiPromptPrice = parseFloat(apiModelObj?.pricing?.prompt ?? apiModelObj?.input_cost_per_token);
+  const apiCompPrice = parseFloat(apiModelObj?.pricing?.completion ?? apiModelObj?.output_cost_per_token);
+
+  if (!Number.isNaN(apiPromptPrice) && !Number.isNaN(apiCompPrice)) {
+    const blendedPerMillion = ((apiPromptPrice * 3 + apiCompPrice) / 4) * 1_000_000;
+    const rounded = Math.round(blendedPerMillion * 100) / 100;
+    return {
+      providerId,
+      id,
+      label: formatPrettyName(id),
+      cost: rounded,
+      priceLabel: rounded === 0 ? 'Free' : `~$${rounded.toFixed(2)}/1M`,
+      power,
+    };
+  }
+
+  for (const entry of KNOWN_PRICING_MAP) {
+    if (lower.includes(entry.match)) {
+      return {
+        providerId,
+        id,
+        label: formatPrettyName(id),
+        cost: entry.cost,
+        priceLabel: entry.tier,
+        power,
+      };
+    }
+  }
+
+  return {
+    providerId,
+    id,
+    label: formatPrettyName(id),
+    cost: 5.0,
+    priceLabel: '~$5.00/1M',
+    power,
+  };
+}
+
+function formatPrettyName(id) {
+  const clean = id.includes('/') ? id.split('/').pop() : id;
+  return clean
+    .replace(/-\d{4}$/, '')
+    .replace(':free', '')
+    .split('-')
+    .map((word) => {
+      if (word === 'gpt') return 'GPT';
+      if (word === 'glm') return 'GLM';
+      if (word === 'oss') return 'OSS';
+      if (word === 'vl') return 'VL';
+      if (word === 'qwq') return 'QwQ';
+      if (word === 'fp8') return 'FP8';
+      if (word === 'it') return 'IT';
+      if (/^\d+$/.test(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ')
+    .replace(/(\d)\s+(\d)/g, '$1.$2');
+}
+
+// Scan a single provider for free Chat LLMs
+async function fetchFreeModelsForProvider(providerId) {
+  const prov = providers[providerId];
+  const preset = PROVIDER_PRESETS[providerId];
+  if (!prov) return [];
+
+  if (preset.requiresAccountId && !prov.accountId?.trim()) {
+    throw new Error(`Enter your ${preset.name} Account ID first.`);
+  }
+
+  const key = prov.apiKey.trim();
+  const baseUrl = resolveProviderBaseUrl(prov);
+
+  const headers = key ? { Authorization: `Bearer ${key}` } : {};
+  const res = await fetch(`${baseUrl}/models`, { headers });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} (${res.statusText})`);
+  }
+
+  const payload = await res.json();
+  const rawModels = Array.isArray(payload.data)
+    ? payload.data
+    : Array.isArray(payload.result)
+      ? payload.result
+      : Array.isArray(payload)
+        ? payload
+        : [];
+
+  return rawModels
+    .map((item) => inferModelMetadata(item, providerId))
+    .filter((meta) => meta.cost === 0 && detectModelModality(meta.id).isChat);
+}
+
+// Scan ALL connected providers
+async function scanAllConnectedProviders(silent = false) {
+  const connected = Object.values(providers).filter(
+    (p) => p.id !== 'custom' && isProviderConfigured(p.id)
+  );
+  if (connected.length === 0) {
+    if (!silent) {
+      openSettingsBtn.click();
+    }
+    return;
+  }
+
+  if (!silent) {
+    if (headerScanLabel) headerScanLabel.textContent = 'Scanning...';
+    headerScanBtn.disabled = true;
+    if (settingsScanAllBtn) {
+      settingsScanAllBtn.textContent = 'Scanning...';
+      settingsScanAllBtn.disabled = true;
+    }
+  }
+
+  let newFreeFound = [];
+
+  for (const prov of connected) {
+    try {
+      const freeList = await fetchFreeModelsForProvider(prov.id);
+      newFreeFound = newFreeFound.concat(freeList);
+    } catch {
+      // Ignore individual CORS/network hiccups during multi-scan
+    }
+  }
+
+  if (newFreeFound.length > 0) {
+    const mergedMap = new Map(discoveredFreePool.map((m) => [getEntryKey(m), m]));
+    newFreeFound.forEach((m) => mergedMap.set(getEntryKey(m), m));
+    discoveredFreePool = [...mergedMap.values()].filter((m) => detectModelModality(m.id).isChat);
+    localStorage.setItem(STORAGE_KEYS.DISCOVERED_FREE, JSON.stringify(discoveredFreePool));
+  }
+
+  renderWelcomeFreeRadar();
+  evaluateStrongerModelSuggestion();
+
+  if (!silent) {
+    headerScanBtn.disabled = false;
+    if (headerScanLabel) headerScanLabel.textContent = `${discoveredFreePool.length} Chat LLMs`;
+    if (settingsScanAllBtn) {
+      settingsScanAllBtn.disabled = false;
+      settingsScanAllBtn.textContent = `✦ ${discoveredFreePool.length} Found`;
+    }
+    setTimeout(() => {
+      if (headerScanLabel) headerScanLabel.textContent = 'Scan Free LLMs';
+      if (settingsScanAllBtn) settingsScanAllBtn.textContent = '✦ Scan All APIs';
+    }, 3000);
+  }
+}
+
+headerScanBtn.addEventListener('click', () => scanAllConnectedProviders(false));
+settingsScanAllBtn?.addEventListener('click', () => scanAllConnectedProviders(false));
+
+// Fetch Live Free Models inside Settings
+fetchModelsBtn.addEventListener('click', async () => {
+  syncCurrentFormToMemory();
+  const prov = providers[editingProviderId];
+  const preset = PROVIDER_PRESETS[editingProviderId];
+
+  if (!prov.apiKey && editingProviderId !== 'custom') {
+    fetchStatus.style.color = '#f28b82';
+    fetchStatus.textContent = 'Paste an API key / token for this provider first.';
+    return;
+  }
+
+  if (preset.requiresAccountId && !prov.accountId) {
+    fetchStatus.style.color = '#f28b82';
+    fetchStatus.textContent = `Paste your ${preset.name} Account ID above first.`;
+    accountIdInput.focus();
+    return;
+  }
+
+  fetchModelsBtn.disabled = true;
+  fetchModelsBtn.textContent = 'Scanning...';
+  fetchStatus.style.color = 'var(--text-secondary)';
+  fetchStatus.textContent = `Scanning ${preset.name} for free chat LLMs...`;
+
+  try {
+    const freeModels = await fetchFreeModelsForProvider(editingProviderId);
+
+    discoveredFreePool = discoveredFreePool
+      .filter((m) => m.providerId !== editingProviderId)
+      .concat(freeModels);
+    localStorage.setItem(STORAGE_KEYS.DISCOVERED_FREE, JSON.stringify(discoveredFreePool));
+
+    renderSettingsDiscoveryShelf(editingProviderId);
+    renderProviderTabs();
+
+    fetchStatus.style.color = '#81c995';
+    fetchStatus.textContent =
+      freeModels.length > 0
+        ? `Found ${freeModels.length} free chat LLMs on ${preset.name}! (Non-chat audio/image endpoints filtered out)`
+        : `Connected, but no $0 chat LLMs were returned—add model IDs manually below.`;
+  } catch (err) {
+    fetchStatus.style.color = '#f28b82';
+    fetchStatus.textContent = `Scan error: ${err.message} (You can still add model IDs manually below!)`;
+  } finally {
+    fetchModelsBtn.disabled = false;
+    fetchModelsBtn.textContent = 'Scan Free LLMs';
+  }
+});
+
+selectChatOnlyBtn.addEventListener('click', () => {
+  catalog.forEach((m) => {
+    if (m.providerId === editingProviderId) {
+      m.enabled = detectModelModality(m.id).isChat;
+    }
+  });
+  renderModelChecklist(editingProviderId);
+});
+
+selectFreeOnlyBtn.addEventListener('click', () => {
+  catalog.forEach((m) => {
+    if (m.providerId === editingProviderId) {
+      m.enabled = m.cost === 0 && detectModelModality(m.id).isChat;
+    }
+  });
+  renderModelChecklist(editingProviderId);
+});
+
+selectAllModelsBtn.addEventListener('click', () => {
+  catalog.forEach((m) => {
+    if (m.providerId === editingProviderId) {
+      m.enabled = true;
+    }
+  });
+  renderModelChecklist(editingProviderId);
+});
+
+addCustomModelBtn.addEventListener('click', () => {
+  const id = customModelIdInput.value.trim();
+  if (!id) return;
+
+  const rawCost = parseFloat(customModelCostInput.value);
+  const inferred = inferModelMetadata(id, editingProviderId);
+  const cost = Number.isNaN(rawCost) ? inferred.cost : Math.max(0, rawCost);
+  const freeLabel = editingProviderId === 'cloudflare' ? 'Free (10K Neurons)' : 'Free';
+
+  const existing = catalog.find((m) => m.providerId === editingProviderId && m.id === id);
+  if (existing) {
+    existing.enabled = true;
+    existing.cost = cost;
+    existing.priceLabel = cost === 0 ? freeLabel : `$${cost.toFixed(2)}/1M`;
+  } else {
+    catalog.push({
+      providerId: editingProviderId,
+      id,
+      label: formatPrettyName(id),
+      cost,
+      priceLabel: cost === 0 ? freeLabel : `$${cost.toFixed(2)}/1M`,
+      power: estimateModelPower(id),
+      enabled: true,
+    });
+  }
+
+  customModelIdInput.value = '';
+  customModelCostInput.value = '';
+  renderModelChecklist(editingProviderId);
+});
+
+saveSettingsBtn.addEventListener('click', async () => {
+  syncCurrentFormToMemory();
+  localStorage.setItem(STORAGE_KEYS.PROVIDERS, JSON.stringify(providers));
+  localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(catalog));
+  localStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, systemPromptInput.value.trim());
+
+  updateConnectedStatusUI();
+  renderProviderTabs();
+  renderModelDropdown();
+  renderHiveModelPills();
+  settingsModal.classList.add('hidden');
+
+  await scanAllConnectedProviders(true);
+});
+
+clearProviderKeyBtn.addEventListener('click', () => {
+  providers[editingProviderId].apiKey = '';
+  providers[editingProviderId].accountId = '';
+  apiKeyInput.value = '';
+  accountIdInput.value = '';
+  localStorage.setItem(STORAGE_KEYS.PROVIDERS, JSON.stringify(providers));
+  updateConnectedStatusUI();
+  renderProviderTabs();
+  renderModelDropdown();
+  renderHiveModelPills();
+  renderWelcomeFreeRadar();
+  evaluateStrongerModelSuggestion();
+});
+
+// ============================================================================
+// SIDEBAR, CHAT HISTORY & THREAD CONTEXT ASSEMBLY
+// ============================================================================
+
+toggleSidebarBtn.addEventListener('click', () => {
+  sidebar.classList.toggle('collapsed');
+});
+
+newChatBtn.addEventListener('click', () => {
+  activeChatId = null;
+  messagesList.innerHTML = '';
+  welcomeScreen.classList.remove('hidden');
+  renderWelcomeFreeRadar();
+  renderHistory();
+  updateExportButtonVisibility();
+  promptInput.focus();
+});
+
+function saveChats() {
+  localStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(chats));
+  renderHistory();
+  updateExportButtonVisibility();
+}
+
+function renderHistory() {
+  chatHistoryEl.innerHTML = '';
+  chats.forEach((chat) => {
+    const item = document.createElement('div');
+    item.className = `history-item ${chat.id === activeChatId ? 'active' : ''}`;
+    item.innerHTML = `
+      <span class="history-title">${escapeHtml(chat.title)}</span>
+      <div class="history-actions">
+        <button type="button" class="history-action-btn export-json-item-btn" title="Export chat as Apiary .json">json</button>
+        <button type="button" class="history-action-btn export-md-item-btn" title="Export chat as Markdown .md">md</button>
+        <button type="button" class="delete-chat-btn" title="Delete chat">✕</button>
+      </div>
+    `;
+
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('.export-json-item-btn')) {
+        e.stopPropagation();
+        exportSingleChatJson(chat.id);
+      } else if (e.target.closest('.export-md-item-btn')) {
+        e.stopPropagation();
+        exportSingleChatMarkdown(chat.id);
+      } else if (e.target.closest('.delete-chat-btn')) {
+        e.stopPropagation();
+        deleteChat(chat.id);
+      } else {
+        loadChat(chat.id);
+      }
+    });
+
+    chatHistoryEl.appendChild(item);
+  });
+}
+
+function loadChat(chatId) {
+  const chat = chats.find((c) => c.id === chatId);
+  if (!chat) return;
+
+  activeChatId = chat.id;
+  welcomeScreen.classList.add('hidden');
+  messagesList.innerHTML = '';
+
+  chat.messages.forEach((msg, msgIndex) => {
+    if (msg.role === 'hive') {
+      appendHiveComparisonDOM(msg, msgIndex);
+    } else {
+      appendMessageDOM(msg.role, msg.content, msg.model, msg.fresh, msg.savedMemories || [], msgIndex);
+    }
+  });
+
+  renderHistory();
+  updateExportButtonVisibility();
+  scrollToBottom();
+}
+
+function deleteChat(chatId) {
+  chats = chats.filter((c) => c.id !== chatId);
+  if (activeChatId === chatId) {
+    activeChatId = null;
+    messagesList.innerHTML = '';
+    welcomeScreen.classList.remove('hidden');
+    renderWelcomeFreeRadar();
+  }
+  saveChats();
+}
+
+function buildConversationHistoryMessages(chat, latestPromptText) {
+  if (freshContextMode) {
+    return [{ role: 'user', content: latestPromptText }];
+  }
+  if (typeof buildBoundedHistoryMessages === 'function') {
+    return buildBoundedHistoryMessages(chat);
+  }
+  return flattenChatMessagesForApi(chat);
+}
+
+// Model Dropdown Events
+modelTrigger.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = modelMenu.classList.toggle('open');
+  modelTrigger.setAttribute('aria-expanded', isOpen);
+  if (isOpen) {
+    const searchEl = document.getElementById('modelMenuSearchInput');
+    if (searchEl) {
+      setTimeout(() => searchEl.focus(), 10);
+    }
+  }
+});
+
+function autoResizeSystemPrompt() {
+  if (!systemPromptInput) return;
+  systemPromptInput.style.height = 'auto';
+  systemPromptInput.style.height = Math.min(Math.max(systemPromptInput.scrollHeight, 64), 220) + 'px';
+}
+
+systemPromptInput?.addEventListener('input', autoResizeSystemPrompt);
+
+document.addEventListener('click', () => {
+  modelMenu.classList.remove('open');
+});
+
+// Suggestion Chips
+document.querySelectorAll('.chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    promptInput.value = chip.dataset.prompt;
+    autoResizeTextarea();
+    if (hiveModeActive) {
+      sendHiveFanOutMessage();
+    } else {
+      sendMessage();
+    }
+  });
+});
+
+// Textarea Auto-Resize & Shortcuts
+promptInput.addEventListener('input', () => {
+  autoResizeTextarea();
+  sendBtn.disabled = promptInput.value.trim().length === 0 && !abortController;
+});
+
+promptInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!sendBtn.disabled && !abortController) {
+      if (hiveModeActive) {
+        sendHiveFanOutMessage();
+      } else {
+        sendMessage();
+      }
+    }
+  }
+});
+
+function autoResizeTextarea() {
+  promptInput.style.height = 'auto';
+  promptInput.style.height = Math.min(promptInput.scrollHeight, 180) + 'px';
+}
+
+// Send & Stream Completion
+sendBtn.addEventListener('click', () => {
+  if (abortController) {
+    abortController.abort();
+    return;
+  }
+  if (hiveModeActive) {
+    sendHiveFanOutMessage();
+  } else {
+    sendMessage();
+  }
+});
+
+// ============================================================================
+// SINGLE-MODEL COMPLETION
+// ============================================================================
+
+async function sendMessage() {
+  const text = promptInput.value.trim();
+  if (!text) return;
+
+  const modelObj = getSelectedModelObj();
+  const provider = providers[modelObj.providerId];
+  const preset = PROVIDER_PRESETS[modelObj.providerId];
+  const apiKey = provider?.apiKey?.trim();
+
+  if (!isProviderConfigured(modelObj.providerId)) {
+    editingProviderId = modelObj.providerId;
+    renderProviderTabs();
+    loadProviderIntoForm(editingProviderId);
+    settingsModal.classList.remove('hidden');
+    if (!apiKey) {
+      apiKeyInput.focus();
+    } else if (preset.requiresAccountId) {
+      accountIdInput.focus();
+    }
+    return;
+  }
+
+  if (!activeChatId) {
+    const newChat = {
+      id: Date.now().toString(),
+      title: text.slice(0, 36) + (text.length > 36 ? '...' : ''),
+      messages: [],
+    };
+    chats.unshift(newChat);
+    activeChatId = newChat.id;
+  }
+
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  currentChat.messages.push({ role: 'user', content: text });
+  saveChats();
+
+  welcomeScreen.classList.add('hidden');
+  appendMessageDOM('user', text);
+
+  promptInput.value = '';
+  autoResizeTextarea();
+  setGeneratingState(true);
+
+  const metaDisplay = `${provider.name} • ${modelObj.id}`;
+  const expectedAiIndex = currentChat.messages.length;
+  const aiRowObj = appendMessageDOM('assistant', 'Thinking...', metaDisplay, freshContextMode, [], expectedAiIndex);
+  const aiContentEl = aiRowObj.contentEl;
+  const aiMetaEl = aiRowObj.metaEl;
+  const aiBadgesEl = aiRowObj.badgesEl;
+  let rawReply = '';
+  let backendModelReported = '';
+
+  const baseUrl = resolveProviderBaseUrl(provider);
+  const effectiveSystem = buildEffectiveSystemPrompt(
+    `You are ${modelObj.label} (${modelObj.id}) served via ${provider.name}.`
+  );
+
+  const apiMessages = [
+    { role: 'system', content: effectiveSystem },
+    ...buildConversationHistoryMessages(currentChat, text),
+  ];
+
+  abortController = new AbortController();
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: modelObj.id,
+        messages: apiMessages,
+        stream: true,
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status}: ${errText || response.statusText}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const dataStr = trimmed.slice(5).trim();
+        if (dataStr === '[DONE]') break;
+
+        try {
+          const parsed = JSON.parse(dataStr);
+          if (parsed.model && !backendModelReported) {
+            backendModelReported = parsed.model;
+            if (backendModelReported !== modelObj.id) {
+              aiMetaEl.textContent = `${provider.name} • ${modelObj.id} (server: ${backendModelReported})`;
+            }
+          }
+          const delta = parsed.choices?.[0]?.delta?.content || '';
+          if (delta) {
+            rawReply += delta;
+            const liveClean = stripStreamingMemoryTags(rawReply);
+            aiContentEl.innerHTML = renderBasicMarkdown(liveClean || '...');
+            scrollToBottom();
+          }
+        } catch {
+          // Ignore partial JSON chunks
+        }
+      }
+    }
+
+    const { cleanText, savedFacts } = extractAndSaveMemories(rawReply);
+    const finalReply = cleanText || '(Empty response received from model.)';
+    aiContentEl.innerHTML = renderBasicMarkdown(finalReply);
+
+    if (savedFacts.length > 0) {
+      renderSavedMemoryPill(aiBadgesEl, savedFacts);
+    }
+
+    currentChat.messages.push({
+      role: 'assistant',
+      content: finalReply,
+      model: aiMetaEl.textContent,
+      fresh: freshContextMode,
+      savedMemories: savedFacts,
+    });
+    saveChats();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      const { cleanText, savedFacts } = extractAndSaveMemories(rawReply);
+      aiContentEl.innerHTML = renderBasicMarkdown(cleanText + '\n\n*(Generation stopped)*');
+      if (savedFacts.length > 0) {
+        renderSavedMemoryPill(aiBadgesEl, savedFacts);
+      }
+      if (cleanText) {
+        currentChat.messages.push({
+          role: 'assistant',
+          content: cleanText,
+          model: aiMetaEl.textContent,
+          fresh: freshContextMode,
+          savedMemories: savedFacts,
+        });
+        saveChats();
+      }
+    } else {
+      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error (${escapeHtml(provider.name)}): ${escapeHtml(err.message)}</span>`;
+    }
+  } finally {
+    abortController = null;
+    setGeneratingState(false);
+    scrollToBottom();
+  }
+}
+
+// ============================================================================
+// HIVE MIND PARALLEL FAN-OUT (ISOLATED PROMPTS, Promise.allSettled, KEEP PANE)
+// ============================================================================
+
+async function sendHiveFanOutMessage() {
+  const text = promptInput.value.trim();
+  if (!text) return;
+
+  const targets = getAvailableModelsForDropdown().filter((m) => hiveSelectedKeys.has(getEntryKey(m)));
+  if (targets.length === 0) return;
+
+  if (!activeChatId) {
+    const newChat = {
+      id: Date.now().toString(),
+      title: `🐝 ${text.slice(0, 32)}${text.length > 32 ? '...' : ''}`,
+      messages: [],
+    };
+    chats.unshift(newChat);
+    activeChatId = newChat.id;
+  }
+
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  currentChat.messages.push({ role: 'user', content: text });
+  saveChats();
+
+  welcomeScreen.classList.add('hidden');
+  appendMessageDOM('user', text);
+
+  promptInput.value = '';
+  autoResizeTextarea();
+  setGeneratingState(true);
+
+  const hiveMessageObj = {
+    role: 'hive',
+    keptIndex: 0,
+    responses: targets.map((m) => ({
+      model: `${PROVIDER_PRESETS[m.providerId]?.name || m.providerId} • ${m.id}`,
+      label: m.label,
+      content: 'Thinking...',
+      isError: false,
+      savedMemories: [],
+    })),
+  };
+
+  const hiveMsgIndex = currentChat.messages.push(hiveMessageObj) - 1;
+  saveChats();
+
+  const paneRefs = appendHiveComparisonDOM(hiveMessageObj, hiveMsgIndex);
+  const sharedHistory = buildConversationHistoryMessages(currentChat, text);
+
+  abortController = new AbortController();
+
+  const settledResults = await Promise.allSettled(
+    targets.map(async (modelObj, idx) => {
+      const provider = providers[modelObj.providerId];
+      const apiKey = provider?.apiKey?.trim();
+      const pane = paneRefs[idx];
+      let modelHeader = `${provider.name} • ${modelObj.id}`;
+
+      if (!isProviderConfigured(modelObj.providerId)) {
+        const errMsg = `Missing credentials for ${provider.name}.`;
+        pane.contentEl.innerHTML = `<span style="color:#f28b82;">${escapeHtml(errMsg)}</span>`;
+        return {
+          model: modelHeader,
+          label: modelObj.label,
+          content: errMsg,
+          isError: true,
+          savedMemories: [],
+        };
+      }
+
+      const isolatedSystemPrompt = buildEffectiveSystemPrompt(
+        `You are ${modelObj.label} (${modelObj.id}) served via ${provider.name}.`
+      );
+
+      const isolatedMessages = [
+        { role: 'system', content: isolatedSystemPrompt },
+        ...sharedHistory,
+      ];
+
+      const baseUrl = resolveProviderBaseUrl(provider);
+      let rawReply = '';
+      let reportedModel = '';
+
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+        const res = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: modelObj.id,
+            messages: isolatedMessages,
+            stream: true,
+          }),
+          signal: abortController.signal,
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText || res.statusText}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const dataStr = trimmed.slice(5).trim();
+            if (dataStr === '[DONE]') break;
+
+            try {
+              const parsed = JSON.parse(dataStr);
+              if (parsed.model && !reportedModel) {
+                reportedModel = parsed.model;
+                if (reportedModel !== modelObj.id) {
+                  modelHeader = `${provider.name} • ${modelObj.id} (server: ${reportedModel})`;
+                  pane.metaEl.textContent = modelHeader;
+                }
+              }
+              const delta = parsed.choices?.[0]?.delta?.content || '';
+              if (delta) {
+                rawReply += delta;
+                const liveClean = stripStreamingMemoryTags(rawReply);
+                pane.contentEl.innerHTML = renderBasicMarkdown(liveClean || '...');
+                scrollToBottom();
+              }
+            } catch {
+              // Ignore partial JSON chunks
+            }
+          }
+        }
+
+        const { cleanText, savedFacts } = extractAndSaveMemories(rawReply);
+        const finalText = cleanText || '(Empty response)';
+        pane.contentEl.innerHTML = renderBasicMarkdown(finalText);
+
+        if (savedFacts.length > 0) {
+          renderSavedMemoryPill(pane.badgesEl, savedFacts);
+        }
+
+        return {
+          model: modelHeader,
+          label: modelObj.label,
+          content: finalText,
+          isError: false,
+          savedMemories: savedFacts,
+        };
+      } catch (err) {
+        const errText =
+          err.name === 'AbortError'
+            ? `${stripStreamingMemoryTags(rawReply)}\n*(Stopped)*`
+            : `Error: ${err.message}`;
+        pane.contentEl.innerHTML = `<span style="color:#f28b82;">${escapeHtml(errText)}</span>`;
+        return {
+          model: modelHeader,
+          label: modelObj.label,
+          content: errText,
+          isError: err.name !== 'AbortError',
+          savedMemories: [],
+        };
+      }
+    })
+  );
+
+  const finalResponses = settledResults.map((outcome, idx) =>
+    outcome.status === 'fulfilled'
+      ? outcome.value
+      : {
+          model: hiveMessageObj.responses[idx].model,
+          label: hiveMessageObj.responses[idx].label,
+          content: `Error: ${outcome.reason?.message || 'Request failed'}`,
+          isError: true,
+          savedMemories: [],
+        }
+  );
+
+  const firstGoodIdx = finalResponses.findIndex((r) => !r.isError);
+  hiveMessageObj.responses = finalResponses;
+  hiveMessageObj.keptIndex = firstGoodIdx >= 0 ? firstGoodIdx : 0;
+
+  paneRefs.forEach((pane, idx) => {
+    const isKept = idx === hiveMessageObj.keptIndex;
+    pane.cardEl.classList.toggle('kept', isKept);
+    pane.keepBtn.classList.toggle('kept', isKept);
+    pane.keepBtn.textContent = isKept ? '★ Kept for Thread' : 'Keep for Thread';
+  });
+
+  saveChats();
+  abortController = null;
+  setGeneratingState(false);
+  scrollToBottom();
+}
+
+function setGeneratingState(isGenerating) {
+  if (isGenerating) {
+    sendBtn.disabled = false;
+    sendIcon.classList.add('hidden');
+    stopIcon.classList.remove('hidden');
+  } else {
+    sendIcon.classList.remove('hidden');
+    stopIcon.classList.add('hidden');
+    sendBtn.disabled = promptInput.value.trim().length === 0;
+  }
+}
+
+function renderSavedMemoryPill(containerEl, savedFacts) {
+  if (!containerEl || !savedFacts || savedFacts.length === 0) return;
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'memory-saved-pill';
+  pill.title = `Saved: ${savedFacts.join(' | ')} (Click to view memories)`;
+  pill.textContent =
+    savedFacts.length > 1 ? `🧠 Saved ${savedFacts.length} to memory` : '🧠 Saved to memory';
+  pill.addEventListener('click', openMemoryModal);
+  containerEl.appendChild(pill);
+}
+
+function appendMessageDOM(role, content, modelLabel = '', isFresh = false, savedMemories = [], msgIndex = null) {
+  const row = document.createElement('div');
+  row.className = `message-row ${role}`;
+
+  if (role === 'user') {
+    row.innerHTML = `<div class="user-bubble">${escapeHtml(content)}</div>`;
+    messagesList.appendChild(row);
+    scrollToBottom();
+    return null;
+  } else {
+    row.innerHTML = `
+      <div class="ai-avatar">🐝</div>
+      <div class="ai-body" style="flex:1;min-width:0;">
+        <div class="ai-meta">
+          <span class="meta-label-text">${escapeHtml(modelLabel)}</span>
+          <span class="meta-badges-slot" style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            ${isFresh ? '<span class="fresh-badge">⚡ Fresh Context</span>' : ''}
+          </span>
+          <button type="button" class="msg-retry-btn" title="Regenerate this response with the currently selected model">↻ Retry</button>
+        </div>
+        <div class="ai-content">${renderBasicMarkdown(content)}</div>
+      </div>
+    `;
+    const badgesEl = row.querySelector('.meta-badges-slot');
+    if (savedMemories.length > 0) {
+      renderSavedMemoryPill(badgesEl, savedMemories);
+    }
+    const retryBtn = row.querySelector('.msg-retry-btn');
+    retryBtn.addEventListener('click', () => {
+      const idx = typeof msgIndex === 'number' ? msgIndex : chats.find((c) => c.id === activeChatId)?.messages.length - 1;
+      if (typeof idx === 'number' && idx >= 0) {
+        retryFromMessageIndex(idx);
+      }
+    });
+    messagesList.appendChild(row);
+    scrollToBottom();
+    return {
+      contentEl: row.querySelector('.ai-content'),
+      metaEl: row.querySelector('.meta-label-text'),
+      badgesEl,
+    };
+  }
+}
+
+function appendHiveComparisonDOM(hiveMsgObj, msgIndex) {
+  const grid = document.createElement('div');
+  grid.className = 'hive-grid';
+  const keptIdx = typeof hiveMsgObj.keptIndex === 'number' ? hiveMsgObj.keptIndex : 0;
+
+  const refs = hiveMsgObj.responses.map((resp, paneIdx) => {
+    const isKept = paneIdx === keptIdx;
+    const card = document.createElement('div');
+    card.className = `hive-card ${isKept ? 'kept' : ''}`;
+    card.innerHTML = `
+      <div class="hive-card-header">
+        <span class="hive-card-title">🐝 ${escapeHtml(resp.label || resp.model)}</span>
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+          <button type="button" class="msg-retry-btn hive-retry-btn" title="Regenerate this turn">↻ Retry</button>
+          <button type="button" class="hive-keep-btn ${isKept ? 'kept' : ''}" title="Use this model's reply as the conversation context for follow-up messages">
+            ${isKept ? '★ Kept for Thread' : 'Keep for Thread'}
+          </button>
+        </div>
+      </div>
+      <div class="ai-meta" style="margin-bottom:8px;">
+        <span class="hive-meta-text">${escapeHtml(resp.model)}</span>
+        <span class="hive-badges-slot" style="display:inline-flex;align-items:center;gap:4px;"></span>
+      </div>
+      <div class="ai-content">${
+        resp.isError
+          ? `<span style="color:#f28b82;">${escapeHtml(resp.content)}</span>`
+          : renderBasicMarkdown(resp.content)
+      }</div>
+    `;
+
+    const badgesEl = card.querySelector('.hive-badges-slot');
+    if (resp.savedMemories && resp.savedMemories.length > 0) {
+      renderSavedMemoryPill(badgesEl, resp.savedMemories);
+    }
+
+    const hiveRetryBtn = card.querySelector('.hive-retry-btn');
+    hiveRetryBtn?.addEventListener('click', () => retryFromMessageIndex(msgIndex));
+
+    const keepBtn = card.querySelector('.hive-keep-btn');
+    keepBtn.addEventListener('click', () => {
+      const chat = chats.find((c) => c.id === activeChatId);
+      if (chat && chat.messages[msgIndex]) {
+        chat.messages[msgIndex].keptIndex = paneIdx;
+        localStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(chats));
+      }
+      grid.querySelectorAll('.hive-card').forEach((cEl, i) => {
+        const active = i === paneIdx;
+        cEl.classList.toggle('kept', active);
+        const btn = cEl.querySelector('.hive-keep-btn');
+        btn.classList.toggle('kept', active);
+        btn.textContent = active ? '★ Kept for Thread' : 'Keep for Thread';
+      });
+    });
+
+    grid.appendChild(card);
+    return {
+      cardEl: card,
+      keepBtn,
+      contentEl: card.querySelector('.ai-content'),
+      metaEl: card.querySelector('.hive-meta-text'),
+      badgesEl,
+    };
+  });
+
+  messagesList.appendChild(grid);
+  scrollToBottom();
+  return refs;
+}
+
+function scrollToBottom() {
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+function renderBasicMarkdown(text) {
+  let html = escapeHtml(text);
+
+  // Protect fenced code blocks and inline code first
+  const codeBlocks = [];
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    const token = `@@CODEBLOCK_${codeBlocks.length}@@`;
+    codeBlocks.push(`<pre><code>${code.trim()}</code></pre>`);
+    return token;
+  });
+
+  const inlineCodes = [];
+  html = html.replace(/`([^`]+)`/g, (_, code) => {
+    const token = `@@INLINECODE_${inlineCodes.length}@@`;
+    inlineCodes.push(`<code>${code}</code>`);
+    return token;
+  });
+
+  // 1. Combined Bold + Italics (handles *_..._*, _*...*_, *_...*_, _*..._*, and ***...*** even with inner single * or _)
+  const stripInnerMarkers = (s) => s.replace(/(?<!\\)[*_]/g, '');
+  html = html.replace(/\*\*\*([^\n]+?)\*\*\*/g, (_, inner) => `<strong><em>${stripInnerMarkers(inner)}</em></strong>`);
+  html = html.replace(/\*_([^\n]+?)_\*/g, (_, inner) => `<strong><em>${stripInnerMarkers(inner)}</em></strong>`);
+  html = html.replace(/_\*([^\n]+?)\*_/g, (_, inner) => `<strong><em>${stripInnerMarkers(inner)}</em></strong>`);
+  html = html.replace(/\*_([^\n]+?)\*_/g, (_, inner) => `<strong><em>${stripInnerMarkers(inner)}</em></strong>`);
+  html = html.replace(/_\*([^\n]+?)_\*/g, (_, inner) => `<strong><em>${stripInnerMarkers(inner)}</em></strong>`);
+
+  // 2. Bold: **word** or _word_
+  html = html.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/(^|[\s(>["'—–-])_([^_\n]+?)_(?=$|[\s)<\]"'.,!?;:—–-])/g, '$1<strong>$2</strong>');
+
+  // 3. Italics: *word*
+  html = html.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+
+  let rendered = html
+    .split('\n\n')
+    .map((block) => (block.startsWith('@@CODEBLOCK_') ? block : `<p>${block.replace(/\n/g, '<br>')}</p>`))
+    .join('');
+
+  inlineCodes.forEach((snippet, i) => {
+    rendered = rendered.replace(`@@INLINECODE_${i}@@`, snippet);
+  });
+  codeBlocks.forEach((snippet, i) => {
+    rendered = rendered.replace(`@@CODEBLOCK_${i}@@`, snippet);
+  });
+
+  return rendered;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Per-chat Markdown export handled via sidebar hover actions
+
+// Modal Events
+openSettingsBtn.addEventListener('click', () => {
+  renderProviderTabs();
+  loadProviderIntoForm(editingProviderId);
+  updateMemorySummaryUI();
+  settingsModal.classList.remove('hidden');
+  autoResizeSystemPrompt();
+});
+headerKeyStatus.addEventListener('click', () => {
+  renderProviderTabs();
+  loadProviderIntoForm(editingProviderId);
+  updateMemorySummaryUI();
+  settingsModal.classList.remove('hidden');
+});
+closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+settingsModal.addEventListener('click', (e) => {
+  if (e.target === settingsModal) settingsModal.classList.add('hidden');
+});
+
+toggleKeyVisibility.addEventListener('click', () => {
+  const isPassword = apiKeyInput.type === 'password';
+  apiKeyInput.type = isPassword ? 'text' : 'password';
+  toggleKeyVisibility.textContent = isPassword ? 'Hide' : 'Show';
+});
+
+init();
+
+// ============================================================================
+// SMART CONTEXT WINDOW & AUTO-ROLLING SUMMARY (Prevents Input Token Overflow)
+// ============================================================================
+const CONTEXT_BUDGET_KEY = 'apiary_context_char_budget';
+let contextCharBudget = parseInt(localStorage.getItem(CONTEXT_BUDGET_KEY) || '24000', 10);
+
+const contextBudgetSelect = document.getElementById('contextBudgetSelect');
+if (contextBudgetSelect) {
+  contextBudgetSelect.value = String(contextCharBudget);
+  contextBudgetSelect.addEventListener('change', (e) => {
+    contextCharBudget = parseInt(e.target.value, 10) || 24000;
+    localStorage.setItem(CONTEXT_BUDGET_KEY, String(contextCharBudget));
+  });
+}
+
+function flattenChatMessagesForApi(chat) {
+  const flat = [];
+  for (const msg of chat.messages) {
+    if (msg.role === 'user') {
+      flat.push({ role: 'user', content: msg.content });
+    } else if (msg.role === 'assistant') {
+      flat.push({ role: 'assistant', content: msg.content });
+    } else if (msg.role === 'hive' && Array.isArray(msg.responses) && msg.responses.length > 0) {
+      const kept = msg.responses[msg.keptIndex ?? 0] || msg.responses[0];
+      if (kept && kept.content) {
+        flat.push({ role: 'assistant', content: kept.content });
+      }
+    }
+  }
+  return flat;
+}
+
+function buildBoundedHistoryMessages(chat) {
+  if (!chat || !Array.isArray(chat.messages)) return [];
+  const flat = flattenChatMessagesForApi(chat);
+  if (flat.length === 0) return [];
+
+  // Always keep the newest message (current user prompt), then walk backwards within budget
+  const selected = [];
+  let usedChars = 0;
+
+  for (let i = flat.length - 1; i >= 0; i--) {
+    const turn = flat[i];
+    const len = (turn.content || '').length;
+    if (selected.length > 0 && usedChars + len > contextCharBudget) {
+      break;
+    }
+    selected.unshift(turn);
+    usedChars += len;
+  }
+
+  // Trigger background rolling summary if older turns were trimmed off
+  const trimmedCount = flat.length - selected.length;
+  if (trimmedCount > 0 && (chat.summarizedTurnCount || 0) < trimmedCount) {
+    const droppedTurns = flat.slice(0, trimmedCount);
+    compactOlderTurnsInBackground(chat, droppedTurns, trimmedCount);
+  }
+
+  return selected;
+}
+
+async function compactOlderTurnsInBackground(chat, droppedTurns, totalTrimmedCount, forceAlert = false) {
+  if (chat._isSummarizing) return;
+  chat._isSummarizing = true;
+
+  try {
+    // Prefer currently selected model; fallback to any configured non-Groq or configured provider
+    let targetModel = typeof getSelectedModelObj === 'function' ? getSelectedModelObj() : null;
+    if (!targetModel || !isProviderConfigured(targetModel.providerId)) {
+      targetModel = catalog.find((m) => m.enabled && isProviderConfigured(m.providerId));
+    }
+    if (!targetModel) {
+      if (forceAlert) alert('Connect at least one API provider first to summarize.');
+      return;
+    }
+
+    const provider = providers[targetModel.providerId];
+    const baseUrl = resolveProviderBaseUrl(provider);
+
+    // Keep transcript compact (~4,500 chars max) so even Groq can summarize without hitting TPM limits
+    const transcript = droppedTurns
+      .slice(-8)
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${(m.content || '').slice(0, 500)}`)
+      .join('\n');
+
+    const prevSummary = chat.rollingSummary
+      ? `Existing summary:\n${chat.rollingSummary.slice(0, 1200)}\n\n`
+      : '';
+    const summaryPrompt = `${prevSummary}Newer turns to merge:\n${transcript}\n\nWrite a concise 4-6 bullet summary preserving names, character traits, tone, and key facts so the conversation continues seamlessly.`;
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (provider.apiKey?.trim()) headers.Authorization = `Bearer ${provider.apiKey.trim()}`;
+
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: targetModel.id,
+        messages: [
+          { role: 'system', content: 'Compress chat history into ultra-concise memory bullets.' },
+          { role: 'user', content: summaryPrompt },
+        ],
+        max_tokens: 280,
+        temperature: 0.2,
+      }),
+    });
+
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+    }
+
+    const data = await res.json();
+    const summaryText = data?.choices?.[0]?.message?.content?.trim();
+    if (summaryText) {
+      chat.rollingSummary = summaryText;
+      chat.summarizedTurnCount = totalTrimmedCount;
+      if (typeof saveChats === 'function') saveChats();
+      if (forceAlert) {
+        alert(`Compressed ${totalTrimmedCount} older turn(s) into a rolling summary!\n\n${summaryText}`);
+      }
+    }
+  } catch (err) {
+    if (forceAlert) {
+      alert(`Compression error: ${err.message}\n\nTip: Switch Smart Context Window to "Groq Safe (~1.4k tokens)" to immediately trim old turns.`);
+    }
+  } finally {
+    chat._isSummarizing = false;
+  }
+}
+
+document.getElementById('forceCompressBtn')?.addEventListener('click', async () => {
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  if (!currentChat || currentChat.messages.length < 3) {
+    alert('Open a chat with at least 3 messages first.');
+    return;
+  }
+
+  // Force budget to Groq Safe (~1.4k tokens) and summarize everything except the last 2 turns
+  contextCharBudget = 5500;
+  localStorage.setItem(CONTEXT_BUDGET_KEY, '5500');
+  const sel = document.getElementById('contextBudgetSelect');
+  if (sel) sel.value = '5500';
+
+  const flat = flattenChatMessagesForApi(currentChat);
+  const olderTurns = flat.slice(0, Math.max(1, flat.length - 2));
+  const btn = document.getElementById('forceCompressBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Compressing...'; }
+
+  await compactOlderTurnsInBackground(currentChat, olderTurns, olderTurns.length, true);
+
+  if (btn) { btn.disabled = false; btn.textContent = '🗜️ Compress Now'; }
+});

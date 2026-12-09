@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apiary — Multi-API AI Hub</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="icon-btn" id="toggleSidebarBtn" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div class="sidebar-primary-actions">
+          <button class="new-chat-btn" id="newChatBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span class="sidebar-label">New chat</span>
+          </button>
+          <button class="sidebar-import-btn sidebar-label" id="importDataBtn" title="Import a full Apiary backup (.json) or a single chat (.json / .md)">
+            ↑ Import
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section-title sidebar-label">Recent</div>
+      <div class="chat-history" id="chatHistory"></div>
+
+      <div class="sidebar-bottom">
+        <button class="sidebar-scan-btn" id="headerScanBtn" title="Scan all connected APIs for free chat LLMs">
+          <span class="sidebar-scan-icon">✦</span>
+          <span class="sidebar-label" id="headerScanLabel">Scan Free LLMs</span>
+        </button>
+        <button class="settings-btn" id="openSettingsBtn" title="Configure API Providers & Keys">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="sidebar-label" id="headerKeyStatus">Set API Keys</span>
+          <span class="api-status-dot" id="apiStatusDot" title="Connected Providers"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="main-area">
+      <header class="top-bar">
+        <div class="brand">
+          <span class="bee-icon">🐝</span>
+          <span>Apiary</span>
+          <span class="badge" id="activeProviderBadge">Multi-API</span>
+        </div>
+        <div class="top-bar-actions"></div>
+      </header>
+
+      <!-- Hidden File Picker for Importing Backups or Chats -->
+      <input type="file" id="importFileInput" accept=".json,.md,application/json,text/markdown" class="hidden" />
+
+      <div class="chat-container" id="chatContainer">
+        <!-- Empty State Welcome -->
+        <div class="welcome-screen" id="welcomeScreen">
+          <h1 class="gradient-heading">Welcome to Apiary</h1>
+          <p class="welcome-sub">Your multi-API hive of AI models.</p>
+          <div class="suggestion-chips">
+            <button class="chip" data-prompt="State your exact model name, creator, and strengths in 2 concise sentences.">Ping model identity</button>
+            <button class="chip" data-prompt="Remember that I prefer concise, practical code examples without boilerplate.">Test persistent memory</button>
+            <button class="chip" data-prompt="Explain quantum computing in simple terms with a fun analogy.">Explain a complex topic</button>
+          </div>
+
+          <!-- Detected Free Chat LLMs Shelf on Welcome Screen -->
+          <div class="free-radar-box hidden" id="welcomeFreeRadar">
+            <div class="free-radar-header">
+              <span>✦ Free Chat LLMs Detected on Your APIs</span>
+              <span class="free-radar-sub" id="welcomeRadarCount"></span>
+            </div>
+            <div class="free-radar-chips" id="welcomeRadarChips"></div>
+          </div>
+        </div>
+
+        <!-- Messages List -->
+        <div class="messages-list" id="messagesList"></div>
+      </div>
+
+      <!-- Floating Composer Wrapper -->
+      <div class="composer-wrapper">
+        <!-- Non-Text Model Warning Banner -->
+        <div class="modality-banner hidden" id="modalityWarningBanner">
+          <span class="modality-banner-icon" id="modalityWarningIcon">⚠️</span>
+          <div class="modality-banner-text" id="modalityWarningText"></div>
+        </div>
+
+        <!-- Hive Mind Multi-Model Fan-Out Bar -->
+        <div class="hive-selector-bar hidden" id="hiveSelectorBar">
+          <div class="hive-bar-header">
+            <span>🐝 <strong>Hive Mind Fan-Out</strong> — Select 2 to 4 models to compare side-by-side:</span>
+            <span class="hive-count-tag" id="hiveCountTag">0 selected</span>
+          </div>
+          <div class="hive-model-pills" id="hiveModelPills"></div>
+        </div>
+
+        <!-- Stronger Free Model Pop-Up Banner -->
+        <div class="upgrade-banner hidden" id="upgradeBanner">
+          <div class="upgrade-banner-text" id="upgradeBannerText"></div>
+          <div class="upgrade-banner-actions">
+            <button type="button" class="upgrade-accept-btn" id="upgradeAcceptBtn">Add &amp; Switch</button>
+            <button type="button" class="upgrade-dismiss-btn" id="upgradeDismissBtn" title="Dismiss suggestion">✕</button>
+          </div>
+        </div>
+
+        <div class="composer-box">
+          <textarea
+            id="promptInput"
+            rows="1"
+            placeholder="Ask the hive anything..."
+            aria-label="Prompt input"
+          ></textarea>
+
+          <div class="composer-toolbar">
+            <div class="toolbar-left">
+              <!-- Dynamic Multi-Provider Model Picker Pill -->
+              <div class="model-picker" id="modelPicker">
+                <button type="button" class="model-trigger" id="modelTrigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="sparkle-mini" id="selectedModalityIcon">🧠</span>
+                  <span id="selectedModelLabel">Select Model</span>
+                  <span class="trigger-provider-tag" id="selectedProviderTag">Coarena</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
+
+                <div class="model-menu" id="modelMenu" role="listbox">
+                  <!-- Populated dynamically by main.js -->
+                </div>
+              </div>
+
+              <!-- Hive Mind Toggle Pill -->
+              <button
+                type="button"
+                class="header-hive-pill"
+                id="hiveModeBtn"
+                title="Toggle side-by-side multi-model comparison"
+              >
+                🐝 Hive Mind: Off
+              </button>
+            </div>
+
+            <!-- Send / Stop Button -->
+            <button type="button" class="send-btn" id="sendBtn" title="Send message" disabled>
+              <svg id="sendIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+              </svg>
+              <svg id="stopIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="disclaimer">Apiary • Modality-aware multi-API router • Cross-chat memory enabled • Keys saved locally.</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Multi-Provider Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Apiary Providers &amp; Models</h2>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="fetch-btn" id="settingsScanAllBtn" title="Scan all connected APIs for free chat LLMs">✦ Scan All APIs</button>
+          <button class="icon-btn" id="closeSettingsBtn" aria-label="Close settings">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <!-- Provider Switcher Pills -->
+        <label class="field-label">Select Provider to Configure</label>
+        <div class="provider-tabs" id="providerTabs"></div>
+
+        <label class="field-label" for="apiKeyInput" id="apiKeyLabel">API Key</label>
+        <div class="password-row">
+          <input type="password" id="apiKeyInput" placeholder="Paste API key..." autocomplete="off" />
+          <button type="button" class="text-btn" id="toggleKeyVisibility">Show</button>
+        </div>
+
+        <!-- Account ID Field (Shown automatically for Cloudflare Workers AI) -->
+        <div id="accountIdGroup" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+          <label class="field-label" for="accountIdInput">Cloudflare Account ID (32-char hex from Workers AI page)</label>
+          <input type="text" id="accountIdInput" placeholder="e.g. 9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c" autocomplete="off" />
+        </div>
+
+        <label class="field-label" for="baseUrlInput">API Base URL</label>
+        <div class="password-row">
+          <input type="text" id="baseUrlInput" value="https://coarena.ai/api/v1" />
+          <button type="button" class="fetch-btn" id="fetchModelsBtn">Scan Free LLMs</button>
+        </div>
+        <div class="fetch-status" id="fetchStatus"></div>
+
+        <!-- Detected Free Models Discovery Shelf inside Settings -->
+        <div class="settings-discovery-box hidden" id="settingsDiscoveryBox">
+          <div class="discovery-header">
+            <span id="discoveryTitle">✦ Free Chat LLMs Found on Provider</span>
+            <button type="button" class="mini-link-btn" id="addAllDiscoveredBtn">+ Add All Free</button>
+          </div>
+          <div class="discovery-list" id="discoveryList"></div>
+        </div>
+
+        <!-- Model Checklist Section for Active Provider -->
+        <div class="model-manager-header">
+          <label class="field-label" id="checklistHeaderLabel">Your Saved Models for Provider</label>
+          <div class="quick-actions">
+            <button type="button" class="mini-link-btn" id="selectChatOnlyBtn">Chat LLMs Only</button>
+            <button type="button" class="mini-link-btn" id="selectFreeOnlyBtn">Free Only</button>
+            <button type="button" class="mini-link-btn" id="selectAllModelsBtn">All</button>
+          </div>
+        </div>
+
+        <div class="model-checklist" id="modelChecklist"></div>
+
+        <!-- Custom Model Adder for Active Provider -->
+        <div class="custom-model-row">
+          <input type="text" id="customModelIdInput" placeholder="Add model ID (e.g. @cf/meta/llama-4-scout-17b-16e-instruct)" />
+          <input type="number" id="customModelCostInput" placeholder="$/1M" min="0" step="0.01" title="Estimated $/1M tokens (0 = Free)" />
+          <button type="button" class="text-btn" id="addCustomModelBtn">Add</button>
+        </div>
+
+        <!-- Cross-Chat Persistent Memory Manager Trigger -->
+        <div class="memory-settings-row">
+          <div>
+            <div class="field-label" style="margin-top:0;">🧠 Cross-Chat Persistent Memory</div>
+            <div class="memory-settings-sub" id="memoryCountSummary">0 facts saved across chats</div>
+          </div>
+          <button type="button" class="text-btn" id="openMemoryModalBtn">Manage Memories</button>
+        </div>
+
+        <!-- Full Hive Backup & Migration Box -->
+        <div class="backup-settings-box">
+          <div class="backup-settings-top">
+            <div>
+              <div class="field-label" style="margin-top:0;">📦 Full Hive Backup &amp; Migration</div>
+              <div class="memory-settings-sub">
+                Exports API keys, Account IDs, models, memories &amp; all chats to move between Live Server and GitHub Pages.
+              </div>
+            </div>
+            <div class="backup-btn-group">
+              <button type="button" class="text-btn" id="exportFullBackupBtn">Export All (.json)</button>
+              <button type="button" class="text-btn" id="importBackupFromSettingsBtn">Import (.json / .md)</button>
+            </div>
+          </div>
+          <div class="backup-warning-note">⚠️ Keep exported backup files private—never commit them to a public GitHub repo.</div>
+        </div>
+
+        <label class="field-label" for="systemPromptInput">Global System Instructions (Optional)</label>
+        <textarea id="systemPromptInput" rows="2" placeholder="e.g., Keep responses concise and helpful."></textarea>
+
+        <div class="memory-settings-row" style="background:rgba(253,214,99,0.06);border-color:rgba(253,214,99,0.22);">
+          <div>
+            <div class="field-label" style="margin-top:0;">⚡ Fresh Context Mode</div>
+            <div class="memory-settings-sub">Send only your current prompt without prior chat history</div>
+          </div>
+          <button type="button" class="fresh-toggle-btn" id="freshContextBtn">⚡ Fresh Context: Off</button>
+        </div>
+
+        <div class="memory-settings-row" style="background:rgba(138,180,248,0.06);border-color:rgba(138,180,248,0.22);">
+          <div>
+            <div class="field-label" style="margin-top:0;">🗜️ Smart Context Window</div>
+            <div class="memory-settings-sub">Auto-summarize older turns so long chats never hit token limits</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+            <select id="contextBudgetSelect" style="background:#131314;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:999px;padding:6px 10px;font-size:0.78rem;outline:none;">
+              <option value="5500">Groq Safe (~1.4k tokens)</option>
+              <option value="12000">Compact (~3k tokens)</option>
+              <option value="24000" selected>Balanced (~6k tokens)</option>
+              <option value="48000">Extended (~12k tokens)</option>
+            </select>
+            <button type="button" class="text-btn" id="forceCompressBtn" title="Force-summarize older turns in the current chat right now">🗜️ Compress Now</button>
+          </div>
+        </div>
+          <button type="button" class="fresh-toggle-btn" id="freshContextBtn">⚡ Fresh Context: Off</button>
+        </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="danger-btn" id="clearProviderKeyBtn">Clear This Key</button>
+        <button type="button" class="primary-btn" id="saveSettingsBtn">Save &amp; Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cross-Chat Memory Viewer / Deleter Modal -->
+  <div class="modal-backdrop hidden" id="memoryModal">
+    <div class="modal-card memory-modal-card" role="dialog" aria-modal="true" aria-labelledby="memoryModalTitle">
+      <div class="modal-header">
+        <h2 id="memoryModalTitle">🧠 Saved Memories</h2>
+        <button class="icon-btn" id="closeMemoryModalBtn" aria-label="Close memories">✕</button>
+      </div>
+      <p class="memory-modal-desc">
+        Injected automatically into the system prompt across all chats. Ask any model to <em>"remember..."</em> something to save new facts.
+      </p>
+      <div class="memory-list" id="memoryList"></div>
+      <div class="custom-model-row" style="margin-top:10px;">
+        <input type="text" id="manualMemoryInput" placeholder="Manually add a memory fact..." />
+        <button type="button" class="text-btn" id="addManualMemoryBtn">Add</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="danger-btn" id="clearAllMemoriesBtn">Clear All Memories</button>
+        <button type="button" class="primary-btn" id="doneMemoryModalBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
