@@ -151,7 +151,7 @@ const PROVIDER_PRESETS = {
     ],
   },
   pollinations: {
-    id: 'puter-img', 'pollinations',
+    id: 'pollinations',
     name: 'Pollinations (Free)',
     defaultUrl: 'https://image.pollinations.ai',
     noKeyRequired: true,
@@ -3167,8 +3167,8 @@ async function callSingleImageProvider(imgModelObj, craftedPrompt, signal) {
   const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
 
   // Native Pollinations.ai keyless endpoint (loaded via <img> to bypass fetch() CORS)
-  if (imgModelObj.providerId === 'puter-img', 'pollinations') {
-    const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'puter-img', 'flux';
+  if (imgModelObj.providerId === 'pollinations') {
+    const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'flux';
     const seed = Math.floor(Math.random() * 1000000);
     const url = `${imgBaseUrl}/prompt/${encodeURIComponent(craftedPrompt)}?model=${encodeURIComponent(modelSlug)}&width=1024&height=1024&seed=${seed}&nologo=true`;
     return await new Promise((resolve, reject) => {
