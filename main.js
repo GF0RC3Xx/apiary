@@ -151,7 +151,7 @@ const PROVIDER_PRESETS = {
     ],
   },
   pollinations: {
-    id: 'pollinations',
+    id: 'puter-img', 'pollinations',
     name: 'Pollinations (Free)',
     defaultUrl: 'https://image.pollinations.ai',
     noKeyRequired: true,
@@ -170,6 +170,42 @@ const PROVIDER_PRESETS = {
     starterModels: [
       { id: 'black-forest-labs/FLUX.1-schnell', label: 'FLUX.1 Schnell (HF Free)', cost: 0, priceLabel: 'Free', power: 86, enabled: false },
       { id: 'stabilityai/stable-diffusion-xl-base-1.0', label: 'SDXL Base 1.0 (HF Free)', cost: 0, priceLabel: 'Free', power: 82, enabled: false },
+    ],
+  },
+  puter: {
+    id: 'puter',
+    name: 'Puter.js (Free)',
+    defaultUrl: 'https://puter.local/v1',
+    noKeyRequired: true,
+    placeholder: 'No API key required — uses free Puter browser login',
+    starterModels: [
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna (Puter)', cost: 0, priceLabel: 'Free (Puter)', power: 88, enabled: true },
+      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (Puter)', cost: 0, priceLabel: 'Free (Puter)', power: 90, enabled: true },
+      { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (Puter)', cost: 0, priceLabel: 'Free (Puter)', power: 89, enabled: true },
+      { id: 'openrouter:google/gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Puter)', cost: 0, priceLabel: 'Free (Puter)', power: 82, enabled: false },
+      { id: 'puter-img/flux', label: 'FLUX Image (Puter Free)', cost: 0, priceLabel: 'Free Image', power: 87, enabled: false },
+      { id: 'puter-img/gpt-image-1.5', label: 'GPT Image 1.5 (Puter)', cost: 0, priceLabel: 'Free Image', power: 90, enabled: false },
+      { id: 'puter-img/gemini-3-pro-image', label: 'Nano Banana / Gemini 3 Pro Image', cost: 0, priceLabel: 'Free Image', power: 91, enabled: false },
+    ],
+  },
+  chutes: {
+    id: 'chutes',
+    name: 'Chutes',
+    defaultUrl: 'https://llm.chutes.ai/v1',
+    placeholder: 'cpk_... (Fingerprint login at chutes.ai)',
+    starterModels: [
+      { id: 'deepseek-ai/DeepSeek-V4-Flash-0731-TEE', label: 'DeepSeek V4 Flash TEE (Chutes)', cost: 0.1, priceLabel: 'Pay-as-you-go', power: 86, enabled: false },
+      { id: 'Qwen/Qwen3-235B-A22B', label: 'Qwen 3 235B (Chutes)', cost: 0.2, priceLabel: 'Pay-as-you-go', power: 89, enabled: false },
+    ],
+  },
+  arliai: {
+    id: 'arliai',
+    name: 'ArliAI',
+    defaultUrl: 'https://api.arliai.com/v1',
+    placeholder: 'ArliAI API key...',
+    starterModels: [
+      { id: 'QwQ-32B-ArliAI-RpR-v1', label: 'QwQ 32B RpR v1 (ArliAI)', cost: 0, priceLabel: 'ArliAI Plan', power: 84, enabled: false },
+      { id: 'Deepseek-V4.1-Flash-1017', label: 'DeepSeek V4.1 Flash (ArliAI)', cost: 0, priceLabel: 'ArliAI Plan', power: 85, enabled: false },
     ],
   },
   custom: {
@@ -222,7 +258,7 @@ const MODALITY_RULES = [
     icon: '🎨',
     badge: 'Image / Vision',
     isChat: false,
-    keywords: ['flux', 'stable-diffusion', 'sdxl', 'imagen', 'dall-e', 'midjourney', 'cosmos-predict', 'diffusion', 'lucid', 'phoenix', 'dreamshaper'],
+    keywords: ['puter-img', 'flux', 'stable-diffusion', 'sdxl', 'imagen', 'dall-e', 'midjourney', 'cosmos-predict', 'diffusion', 'lucid', 'phoenix', 'dreamshaper'],
     warning:
       'is an Image / Visual Embedding model, not a text chat LLM. It may reject plain chat prompts or return empty text.',
   },
@@ -401,7 +437,22 @@ function loadCatalogState() {
           }
         });
       });
-      ['pollinations', 'huggingface', 'together', 'cloudflare'].forEach((pid) => {
+      ['puter-img', 'pollinations', 'huggingface', 'together', 'cloudflare'].forEach((pid) => {
+        PROVIDER_PRESETS[pid]?.starterModels.forEach((m) => {
+          if (!existingKeys.has(`${pid}::${m.id}`)) {
+            migrated.push({
+              providerId: pid,
+              id: m.id,
+              label: m.label,
+              cost: m.cost,
+              priceLabel: m.priceLabel,
+              power: m.power,
+              enabled: m.enabled,
+            });
+          }
+        });
+      });
+      ['puter', 'chutes', 'arliai'].forEach((pid) => {
         PROVIDER_PRESETS[pid]?.starterModels.forEach((m) => {
           if (!existingKeys.has(`${pid}::${m.id}`)) {
             migrated.push({
@@ -3116,8 +3167,8 @@ async function callSingleImageProvider(imgModelObj, craftedPrompt, signal) {
   const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
 
   // Native Pollinations.ai keyless endpoint (loaded via <img> to bypass fetch() CORS)
-  if (imgModelObj.providerId === 'pollinations') {
-    const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'flux';
+  if (imgModelObj.providerId === 'puter-img', 'pollinations') {
+    const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'puter-img', 'flux';
     const seed = Math.floor(Math.random() * 1000000);
     const url = `${imgBaseUrl}/prompt/${encodeURIComponent(craftedPrompt)}?model=${encodeURIComponent(modelSlug)}&width=1024&height=1024&seed=${seed}&nologo=true`;
     return await new Promise((resolve, reject) => {
