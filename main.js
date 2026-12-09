@@ -2463,7 +2463,7 @@ async function sendMessage() {
     } else {
       const isCorsBlocked = err.message === 'Failed to fetch';
       const hint = isCorsBlocked
-        ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. Use a CORS-friendly provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Cloudflare) instead.'
+        ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. This API blocks direct browser requests (CORS) from GitHub Pages. Switch to a browser-CORS provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Puter.js) OR paste a Cloudflare Worker CORS URL into this provider's API Base URL.'
         : '';
       const fullErrText = `Error (${provider.name}): ${err.message}${hint}`;
       aiContentEl.innerHTML = `<div class="persisted-error-box">${escapeHtml(fullErrText)}</div>`;
@@ -4603,5 +4603,19 @@ promptInput?.addEventListener('input', updateSendButtonState);
     }
 
     return res;
+  };
+})();
+// ============================================================================
+// OPTIONAL CLOUDFLARE WORKER CORS PROXY BRIDGE
+// ============================================================================
+(function installWorkerProxyBridge() {
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    // If user set a *.workers.dev URL as a provider's Base URL, forward the target path cleanly
+    if (url.includes('.workers.dev') && !url.includes('?target=')) {
+      return prevFetch(url, init);
+    }
+    return prevFetch(input, init);
   };
 })();
