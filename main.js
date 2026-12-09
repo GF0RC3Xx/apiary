@@ -2471,7 +2471,7 @@ async function sendMessage() {
         role: 'assistant',
         content: `[API_ERROR:${fullErrText}]`,
         model: metaDisplay,
-        fresh: isFresh,
+        fresh: false,
         savedMemories: [],
       });
       saveChats();
