@@ -1655,3 +1655,16 @@ body {
   color: var(--accent-amber);
   opacity: 0.9;
 }
+/* Sticky Modal Footer Fix */
+.modal-footer {
+  position: sticky;
+  bottom: 0;
+  background: #1e1f20;
+  padding: 12px 0 4px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  z-index: 10;
+}
