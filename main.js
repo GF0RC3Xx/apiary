@@ -165,7 +165,7 @@ const PROVIDER_PRESETS = {
   huggingface: {
     id: 'huggingface',
     name: 'Hugging Face',
-    defaultUrl: 'https://router.huggingface.co/hf-inference/v1',
+    defaultUrl: 'https://router.huggingface.co/v1',
     placeholder: 'hf_...',
     starterModels: [
       { id: 'black-forest-labs/FLUX.1-schnell', label: 'FLUX.1 Schnell (HF Free)', cost: 0, priceLabel: 'Free', power: 86, enabled: false },
@@ -2402,7 +2402,11 @@ async function sendMessage() {
         saveChats();
       }
     } else {
-      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error (${escapeHtml(provider.name)}): ${escapeHtml(err.message)}</span>`;
+      const isCorsBlocked = err.message === 'Failed to fetch';
+      const hint = isCorsBlocked
+        ? ' — This provider blocks direct browser requests (CORS) from static sites like GitHub Pages. Use a CORS-friendly provider (OpenRouter, Groq, Cerebras, Together, Gemini, BazaarLink, or Cloudflare) instead.'
+        : '';
+      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error (${escapeHtml(provider.name)}): ${escapeHtml(err.message)}${escapeHtml(hint)}</span>`;
     }
   } finally {
     abortController = null;
@@ -3111,19 +3115,16 @@ async function callSingleImageProvider(imgModelObj, craftedPrompt, signal) {
   const imgProvider = providers[imgModelObj.providerId];
   const imgBaseUrl = resolveProviderBaseUrl(imgProvider);
 
-  // Native Pollinations.ai keyless browser-safe image endpoint
+  // Native Pollinations.ai keyless endpoint (loaded via <img> to bypass fetch() CORS)
   if (imgModelObj.providerId === 'pollinations') {
     const modelSlug = imgModelObj.id.replace(/^pollinations\//, '') || 'flux';
     const seed = Math.floor(Math.random() * 1000000);
     const url = `${imgBaseUrl}/prompt/${encodeURIComponent(craftedPrompt)}?model=${encodeURIComponent(modelSlug)}&width=1024&height=1024&seed=${seed}&nologo=true`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error(`Pollinations HTTP ${res.status}`);
-    const blob = await res.blob();
     return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error('Failed to read image blob'));
-      reader.readAsDataURL(blob);
+      const testImg = new Image();
+      testImg.onload = () => resolve(url);
+      testImg.onerror = () => reject(new Error('Pollinations image failed to load'));
+      testImg.src = url;
     });
   }
 
