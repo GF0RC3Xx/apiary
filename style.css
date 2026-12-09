@@ -1668,3 +1668,35 @@ body {
   gap: 10px;
   z-index: 10;
 }
+/* Generated Image Card */
+.generated-image-wrap {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 512px;
+}
+
+.generated-image-wrap img {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+  background: #131314;
+}
+
+.generated-image-caption {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+
+.generated-image-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

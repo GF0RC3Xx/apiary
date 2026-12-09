@@ -2722,6 +2722,21 @@ function renderBasicMarkdown(text) {
   let html = escapeHtml(text);
 
   // Protect fenced code blocks and inline code first
+  const genImages = [];
+  html = html.replace(/\[GEN_IMAGE:([^|\]]+)\|([^\]]*)\]/g, (_, imgSrc, imgPrompt) => {
+    const token = `@@GENIMAGE_${genImages.length}@@`;
+    genImages.push(
+      `<div class="generated-image-wrap">` +
+        `<img src="${imgSrc}" alt="Generated image" loading="lazy" />` +
+        `<div class="generated-image-caption"><strong>Prompt:</strong> ${imgPrompt}</div>` +
+        `<div class="generated-image-actions">` +
+          `<a href="${imgSrc}" download="apiary-image-${Date.now()}.png" class="text-btn" style="text-decoration:none;font-size:0.75rem;">↓ Download Image</a>` +
+        `</div>` +
+      `</div>`
+    );
+    return token;
+  });
+
   const codeBlocks = [];
   html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, _lang, code) => {
     const token = `@@CODEBLOCK_${codeBlocks.length}@@`;
@@ -2758,6 +2773,9 @@ function renderBasicMarkdown(text) {
 
   inlineCodes.forEach((snippet, i) => {
     rendered = rendered.replace(`@@INLINECODE_${i}@@`, snippet);
+  });
+  genImages.forEach((snippet, i) => {
+    rendered = rendered.replace(`@@GENIMAGE_${i}@@`, snippet);
   });
   codeBlocks.forEach((snippet, i) => {
     rendered = rendered.replace(`@@CODEBLOCK_${i}@@`, snippet);

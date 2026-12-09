@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Apiary — Multi-API AI Hub</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 56,18 56,46 32,60 8,46 8,18' fill='%23f59e0b' stroke='%23131314' stroke-width='4'/%3E%3Ctext x='32' y='42' font-size='30' text-anchor='middle'%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -109,6 +110,13 @@
           </div>
           <div class="hive-model-pills" id="hiveModelPills"></div>
         </div>
+
+        <!-- Image Generation Pipeline Bar -->
+        <div class="hive-selector-bar hidden" id="imageGenBar" style="border-color:rgba(168,199,250,0.35);background:rgba(168,199,250,0.07);">
+          <div class="hive-bar-header" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span>🎨 <strong>Image Studio</strong> — Your chat model crafts the prompt, then sends it to:</span>
+            <select id="imageModelSelect" style="background:#131314;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:999px;padding:4px 12px;font-size:0.78rem;outline:none;max-width:290px;"></select>
+          </div>
 
         <!-- Stronger Free Model Pop-Up Banner -->
         <div class="upgrade-banner hidden" id="upgradeBanner">
