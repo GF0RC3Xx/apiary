@@ -4754,3 +4754,26 @@ promptInput?.addEventListener('input', updateSendButtonState);
     setTimeout(injectWorkerToggleIntoSettings, 20);
   });
 })();
+// ============================================================================
+// CLEAN UP RAW HTML GATEWAY ERRORS (524 / 502 / 504) IN ERROR BUBBLES
+// ============================================================================
+(function installHtmlErrorSanitizer() {
+  function cleanErrorString(str) {
+    if (typeof str !== 'string') return str;
+    if (str.includes('<!DOCTYPE html') || str.includes('<html')) {
+      const titleMatch = str.match(/<title>([^<]+)<\/title>/i);
+      const codeMatch = str.match(/Error code (\d{3})/i) || str.match(/HTTP (\d{3})/i);
+      const title = titleMatch ? titleMatch[1].trim() : 'Upstream Gateway Timeout';
+      const code = codeMatch ? codeMatch[1] : '524';
+      return `HTTP ${code}: ${title} — The upstream API server took too long to respond (>100s). Try a smaller/faster model or retry in a moment.`;
+    }
+    return str;
+  }
+
+  if (typeof window.renderBasicMarkdown === 'function') {
+    const prevRender = window.renderBasicMarkdown;
+    window.renderBasicMarkdown = function (rawText) {
+      return prevRender(cleanErrorString(rawText));
+    };
+  }
+})();
