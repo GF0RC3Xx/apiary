@@ -119,6 +119,14 @@
           </div>
         </div>
 
+        <!-- Music Generation Pipeline Bar -->
+        <div class="hive-selector-bar hidden" id="musicGenBar" style="border-color:rgba(129,201,149,0.35);background:rgba(129,201,149,0.07);">
+          <div class="hive-bar-header" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span>🎵 <strong>Music Studio</strong> — Your chat model writes the musical prompt, then sends it to:</span>
+            <select id="musicModelSelect" style="background:#131314;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:999px;padding:4px 12px;font-size:0.78rem;outline:none;max-width:290px;"></select>
+          </div>
+        </div>
+
         <!-- Stronger Free Model Pop-Up Banner -->
         <div class="upgrade-banner hidden" id="upgradeBanner">
           <div class="upgrade-banner-text" id="upgradeBannerText"></div>
@@ -129,6 +137,8 @@
         </div>
 
         <div class="composer-box">
+          <div id="visionPreviewStrip" class="vision-preview-strip hidden"></div>
+          <input type="file" id="visionFileInput" accept="image/*" multiple class="hidden" />
           <textarea
             id="promptInput"
             rows="1"
@@ -172,6 +182,26 @@
                 title="Use your active chat LLM to craft a rich prompt and generate an image with a saved image model"
               >
                 🎨 Image Gen: Off
+              </button>
+
+              <!-- Music Generation Mode Pill -->
+              <button
+                type="button"
+                class="header-hive-pill"
+                id="musicGenModeBtn"
+                title="Use your active chat LLM to compose a musical prompt and generate audio with a saved music model"
+              >
+                🎵 Music Gen: Off
+              </button>
+
+              <!-- Vision Image Upload Button -->
+              <button
+                type="button"
+                class="header-hive-pill"
+                id="attachImageBtn"
+                title="Attach an image for vision models (or paste / drag & drop onto the chatbox)"
+              >
+                📎 Image
               </button>
             </div>
 

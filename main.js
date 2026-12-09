@@ -170,6 +170,8 @@ const PROVIDER_PRESETS = {
     starterModels: [
       { id: 'black-forest-labs/FLUX.1-schnell', label: 'FLUX.1 Schnell (HF Free)', cost: 0, priceLabel: 'Free', power: 86, enabled: false },
       { id: 'stabilityai/stable-diffusion-xl-base-1.0', label: 'SDXL Base 1.0 (HF Free)', cost: 0, priceLabel: 'Free', power: 82, enabled: false },
+      { id: 'facebook/musicgen-small', label: 'MusicGen Small (HF Audio)', cost: 0, priceLabel: 'Free Audio', power: 82, enabled: false },
+      { id: 'facebook/musicgen-stereo-small', label: 'MusicGen Stereo Small (HF)', cost: 0, priceLabel: 'Free Audio', power: 84, enabled: false },
     ],
   },
   puter: {
@@ -2816,6 +2818,28 @@ function renderBasicMarkdown(text) {
   let html = escapeHtml(text);
 
   // Protect fenced code blocks and inline code first
+  const userImages = [];
+  html = html.replace(/\[USER_IMAGE:([^\]]+)\]/g, (_, imgSrc) => {
+    const token = `@@USERIMAGE_${userImages.length}@@`;
+    userImages.push(`<img src="${imgSrc}" alt="Attached image" loading="lazy" />`);
+    return token;
+  });
+
+  const genAudios = [];
+  html = html.replace(/\[GEN_AUDIO:([^|\]]+)\|([^\]]*)\]/g, (_, audioSrc, audioPrompt) => {
+    const token = `@@GENAUDIO_${genAudios.length}@@`;
+    genAudios.push(
+      `<div class="generated-audio-wrap">` +
+        `<audio controls preload="metadata" src="${audioSrc}"></audio>` +
+        `<div class="generated-image-caption"><strong>Musical Prompt:</strong> ${audioPrompt}</div>` +
+        `<div class="generated-image-actions">` +
+          `<a href="${audioSrc}" download="apiary-track-${Date.now()}.wav" class="text-btn" style="text-decoration:none;font-size:0.75rem;">↓ Download Audio</a>` +
+        `</div>` +
+      `</div>`
+    );
+    return token;
+  });
+
   const genImages = [];
   html = html.replace(/\[GEN_IMAGE:([^|\]]+)\|([^\]]*)\]/g, (_, imgSrc, imgPrompt) => {
     const token = `@@GENIMAGE_${genImages.length}@@`;
@@ -2867,6 +2891,15 @@ function renderBasicMarkdown(text) {
 
   inlineCodes.forEach((snippet, i) => {
     rendered = rendered.replace(`@@INLINECODE_${i}@@`, snippet);
+  });
+  if (userImages.length > 0) {
+    rendered = `<div class="chat-attached-images">${userImages.join('')}</div>` + rendered;
+  }
+  userImages.forEach((snippet, i) => {
+    rendered = rendered.replace(`@@USERIMAGE_${i}@@`, snippet);
+  });
+  genAudios.forEach((snippet, i) => {
+    rendered = rendered.replace(`@@GENAUDIO_${i}@@`, snippet);
   });
   genImages.forEach((snippet, i) => {
     rendered = rendered.replace(`@@GENIMAGE_${i}@@`, snippet);
@@ -3379,6 +3412,519 @@ async function sendImageGenMessage() {
   } catch (err) {
     if (err.name === 'AbortError') {
       aiContentEl.innerHTML = renderBasicMarkdown('*(Image generation stopped)*');
+    } else {
+      aiContentEl.innerHTML = `<span style="color:#f28b82;">Error: ${escapeHtml(err.message)}</span>`;
+    }
+  } finally {
+    abortController = null;
+    setGeneratingState(false);
+    scrollToBottom();
+  }
+}
+// ============================================================================
+// VISION IMAGE ATTACHMENTS (Upload, Paste, Drag & Drop + Multimodal Bridge)
+// ============================================================================
+let pendingVisionAttachments = []; // [{ name, dataUrl }]
+const visionPreviewStrip = document.getElementById('visionPreviewStrip');
+const visionFileInput = document.getElementById('visionFileInput');
+const attachImageBtn = document.getElementById('attachImageBtn');
+
+function compressImageFileToDataUrl(file, maxDim = 1280, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const outType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        resolve(canvas.toDataURL(outType, quality));
+      };
+      img.onerror = () => reject(new Error('Could not decode image file.'));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderVisionPreviewStrip() {
+  if (!visionPreviewStrip) return;
+  if (pendingVisionAttachments.length === 0) {
+    visionPreviewStrip.innerHTML = '';
+    visionPreviewStrip.classList.add('hidden');
+    if (attachImageBtn) attachImageBtn.textContent = '📎 Image';
+    return;
+  }
+
+  visionPreviewStrip.classList.remove('hidden');
+  if (attachImageBtn) attachImageBtn.textContent = `📎 Image (${pendingVisionAttachments.length})`;
+
+  visionPreviewStrip.innerHTML = pendingVisionAttachments
+    .map(
+      (att, idx) =>
+        `<div class="vision-thumb-card">` +
+          `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" />` +
+          `<span class="vision-thumb-meta">${escapeHtml(att.name)}</span>` +
+          `<button type="button" class="vision-thumb-remove" data-remove-idx="${idx}" title="Remove image">✕</button>` +
+        `</div>`
+    )
+    .join('');
+
+  visionPreviewStrip.querySelectorAll('[data-remove-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const removeIdx = parseInt(btn.getAttribute('data-remove-idx'), 10);
+      pendingVisionAttachments.splice(removeIdx, 1);
+      renderVisionPreviewStrip();
+      updateSendButtonState();
+    });
+  });
+}
+
+async function handleIncomingImageFiles(fileList) {
+  const files = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith('image/'));
+  if (files.length === 0) return;
+
+  for (const file of files.slice(0, 4)) {
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      pendingVisionAttachments.push({ name: file.name || 'pasted-image.png', dataUrl });
+    } catch (err) {
+      alert(`Image attachment error: ${err.message}`);
+    }
+  }
+
+  renderVisionPreviewStrip();
+  if (!promptInput.value.trim()) {
+    promptInput.value = 'Describe what you see in this image.';
+    autoResizeTextarea();
+  }
+  updateSendButtonState();
+}
+
+attachImageBtn?.addEventListener('click', () => visionFileInput?.click());
+visionFileInput?.addEventListener('change', (e) => {
+  handleIncomingImageFiles(e.target.files);
+  e.target.value = '';
+});
+
+promptInput.addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  const imageFiles = [];
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) imageFiles.push(file);
+    }
+  }
+  if (imageFiles.length > 0) {
+    e.preventDefault();
+    handleIncomingImageFiles(imageFiles);
+  }
+});
+
+const composerBoxEl = document.querySelector('.composer-box');
+composerBoxEl?.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  composerBoxEl.style.borderColor = '#8ab4f8';
+});
+composerBoxEl?.addEventListener('dragleave', () => {
+  composerBoxEl.style.borderColor = '';
+});
+composerBoxEl?.addEventListener('drop', (e) => {
+  e.preventDefault();
+  composerBoxEl.style.borderColor = '';
+  if (e.dataTransfer?.files?.length) {
+    handleIncomingImageFiles(e.dataTransfer.files);
+  }
+});
+
+// Intercept /chat/completions to attach multimodal image_url parts & inject [USER_IMAGE:...] into saved user turns
+(function installVisionMultimodalBridge() {
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (
+      url.endsWith('/chat/completions') &&
+      init &&
+      typeof init.body === 'string' &&
+      pendingVisionAttachments.length > 0
+    ) {
+      try {
+        const parsed = JSON.parse(init.body);
+        if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+          // Find the final user message and upgrade its content to multimodal array
+          for (let i = parsed.messages.length - 1; i >= 0; i--) {
+            if (parsed.messages[i].role === 'user') {
+              const rawText =
+                typeof parsed.messages[i].content === 'string'
+                  ? parsed.messages[i].content.replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '').trim()
+                  : 'Analyze this image.';
+              const parts = [{ type: 'text', text: rawText || 'Analyze this image.' }];
+              pendingVisionAttachments.forEach((att) => {
+                parts.push({ type: 'image_url', image_url: { url: att.dataUrl } });
+              });
+              parsed.messages[i].content = parts;
+              break;
+            }
+          }
+
+          // Persist thumbnail markers onto the latest user message in active chat
+          const currentChat = chats.find((c) => c.id === activeChatId);
+          if (currentChat && Array.isArray(currentChat.messages)) {
+            for (let j = currentChat.messages.length - 1; j >= 0; j--) {
+              if (currentChat.messages[j].role === 'user') {
+                const markers = pendingVisionAttachments.map((a) => `[USER_IMAGE:${a.dataUrl}]`).join(' ');
+                if (!currentChat.messages[j].content.includes('[USER_IMAGE:')) {
+                  currentChat.messages[j].content = `${markers}\n${currentChat.messages[j].content}`;
+                  saveChats();
+                  // Also render thumbnails immediately in the DOM bubble
+                  const userBubbles = messagesList.querySelectorAll('.message-row.user .message-content');
+                  const lastBubble = userBubbles[userBubbles.length - 1];
+                  if (lastBubble && !lastBubble.querySelector('.chat-attached-images')) {
+                    lastBubble.innerHTML = renderBasicMarkdown(currentChat.messages[j].content);
+                  }
+                }
+                break;
+              }
+            }
+          }
+
+          // Clear pending queue once dispatched
+          pendingVisionAttachments = [];
+          renderVisionPreviewStrip();
+
+          init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+        }
+      } catch (_e) {
+        // Fallback to original body if JSON parsing fails
+      }
+    }
+    return prevFetch(input, init);
+  };
+})();
+
+// ============================================================================
+// TWO-STEP CHAT-TO-MUSIC GENERATION PIPELINE
+// ============================================================================
+let musicGenModeActive = false;
+const musicGenModeBtn = document.getElementById('musicGenModeBtn');
+const musicGenBar = document.getElementById('musicGenBar');
+const musicModelSelect = document.getElementById('musicModelSelect');
+
+function getSavedMusicModels() {
+  const audioRegex = /(music|audio|lyria|suno|udio|ace-step|riffusion|yue|diffrhythm|heartmula|eleven|bark|tortoise|tts|speech)/i;
+  return catalog.filter((m) => {
+    if (!isProviderConfigured(m.providerId)) return false;
+    const mod = detectModelModality(m.id);
+    return mod.type === 'audio' || audioRegex.test(m.id) || audioRegex.test(m.label);
+  });
+}
+
+function populateMusicModelSelect() {
+  if (!musicModelSelect) return;
+  const musicModels = getSavedMusicModels();
+  const prevVal = musicModelSelect.value;
+  musicModelSelect.innerHTML = '';
+
+  if (musicModels.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No music models saved (add e.g. facebook/musicgen-small in Settings)';
+    musicModelSelect.appendChild(opt);
+    return;
+  }
+
+  musicModels.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = getEntryKey(m);
+    const provName = PROVIDER_PRESETS[m.providerId]?.name || m.providerId;
+    opt.textContent = `🎵 ${m.label} (${provName})`;
+    musicModelSelect.appendChild(opt);
+  });
+
+  if (prevVal && [...musicModelSelect.options].some((o) => o.value === prevVal)) {
+    musicModelSelect.value = prevVal;
+  }
+}
+
+musicGenModeBtn?.addEventListener('click', () => {
+  musicGenModeActive = !musicGenModeActive;
+  if (musicGenModeActive) {
+    if (hiveModeActive) {
+      hiveModeActive = false;
+      hiveModeBtn.classList.remove('active');
+      hiveModeBtn.textContent = '🐝 Hive Mind: Off';
+      hiveSelectorBar.classList.add('hidden');
+      modelPicker.classList.remove('hidden');
+      messagesList.classList.remove('hive-expanded');
+    }
+    if (typeof imageGenModeActive !== 'undefined' && imageGenModeActive) {
+      imageGenModeActive = false;
+      imageGenModeBtn?.classList.remove('active');
+      if (imageGenModeBtn) imageGenModeBtn.textContent = '🎨 Image Gen: Off';
+      imageGenBar?.classList.add('hidden');
+    }
+    populateMusicModelSelect();
+    musicGenModeBtn.classList.add('active');
+    musicGenModeBtn.textContent = '🎵 Music Gen: On';
+    musicGenBar?.classList.remove('hidden');
+    promptInput.placeholder = 'Describe the song, mood, genre, or instruments you want to generate...';
+  } else {
+    musicGenModeBtn.classList.remove('active');
+    musicGenModeBtn.textContent = '🎵 Music Gen: Off';
+    musicGenBar?.classList.add('hidden');
+    promptInput.placeholder = 'Ask the hive anything...';
+  }
+});
+
+promptInput.addEventListener(
+  'keydown',
+  (e) => {
+    if (musicGenModeActive && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!sendBtn.disabled && !abortController) {
+        sendMusicGenMessage();
+      }
+    }
+  },
+  true
+);
+
+sendBtn.addEventListener(
+  'click',
+  (e) => {
+    if (musicGenModeActive && !abortController) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendMusicGenMessage();
+    }
+  },
+  true
+);
+
+async function callSingleMusicProvider(musicModelObj, musicalPrompt, signal) {
+  const provider = providers[musicModelObj.providerId];
+  const baseUrl = resolveProviderBaseUrl(provider);
+
+  // 1. Hugging Face Inference binary audio endpoint (MusicGen, Bark, etc.)
+  if (musicModelObj.providerId === 'huggingface') {
+    const hfUrl = `https://router.huggingface.co/hf-inference/models/${musicModelObj.id}`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (provider.apiKey?.trim()) headers.Authorization = `Bearer ${provider.apiKey.trim()}`;
+    const res = await fetch(hfUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ inputs: musicalPrompt }),
+      signal,
+    });
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`Hugging Face HTTP ${res.status}: ${errTxt.slice(0, 140)}`);
+    }
+    const blob = await res.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Failed to decode audio blob'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // 2. OpenAI-compatible audio endpoint (/audio/speech or /audio/generations)
+  const headers = { 'Content-Type': 'application/json' };
+  if (provider.apiKey?.trim()) headers.Authorization = `Bearer ${provider.apiKey.trim()}`;
+
+  const endpoint = /tts|speech/i.test(musicModelObj.id) ? '/audio/speech' : '/audio/generations';
+  const bodyPayload =
+    endpoint === '/audio/speech'
+      ? { model: musicModelObj.id, input: musicalPrompt, voice: 'alloy' }
+      : { model: musicModelObj.id, prompt: musicalPrompt };
+
+  const res = await fetch(`${baseUrl}${endpoint}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(bodyPayload),
+    signal,
+  });
+
+  if (!res.ok) {
+    const errTxt = await res.text();
+    throw new Error(`${provider.name} HTTP ${res.status}: ${errTxt.slice(0, 140)}`);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('audio/') || contentType.includes('octet-stream')) {
+    const blob = await res.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Failed to read audio stream'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  const data = await res.json();
+  const item = data?.data?.[0] || data?.result || data;
+  if (item?.b64_json) return `data:audio/wav;base64,${item.b64_json}`;
+  if (item?.audio) return item.audio.startsWith('data:') ? item.audio : `data:audio/wav;base64,${item.audio}`;
+  if (item?.url) return item.url;
+  throw new Error(`${provider.name} returned no playable audio data.`);
+}
+
+async function sendMusicGenMessage() {
+  const userIdea = promptInput.value.trim();
+  if (!userIdea) return;
+
+  populateMusicModelSelect();
+  const allMusicModels = getSavedMusicModels();
+  const selectedKey = musicModelSelect?.value;
+  const primaryModel = allMusicModels.find((m) => getEntryKey(m) === selectedKey) || allMusicModels[0];
+
+  if (!primaryModel) {
+    alert('No saved music/audio generation models found on a connected provider.\n\nOpen Settings → add e.g. facebook/musicgen-small under Hugging Face (with a free hf_... token) or a custom audio endpoint.');
+    return;
+  }
+
+  const chatModelObj = getSelectedModelObj();
+  const chatProvider = providers[chatModelObj.providerId];
+
+  if (!isProviderConfigured(chatModelObj.providerId)) {
+    alert(`Configure your API key for ${chatProvider.name} first so it can compose the musical prompt.`);
+    return;
+  }
+
+  if (!activeChatId) {
+    const newChat = {
+      id: Date.now().toString(),
+      title: `🎵 ${userIdea.slice(0, 32)}${userIdea.length > 32 ? '...' : ''}`,
+      messages: [],
+    };
+    chats.unshift(newChat);
+    activeChatId = newChat.id;
+  }
+
+  const currentChat = chats.find((c) => c.id === activeChatId);
+  currentChat.messages.push({ role: 'user', content: userIdea });
+  saveChats();
+
+  welcomeScreen.classList.add('hidden');
+  appendMessageDOM('user', userIdea);
+
+  promptInput.value = '';
+  autoResizeTextarea();
+  setGeneratingState(true);
+
+  const primaryProvName = PROVIDER_PRESETS[primaryModel.providerId]?.name || primaryModel.providerId;
+  let metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎵 ${primaryProvName} (${primaryModel.label})`;
+  const expectedAiIndex = currentChat.messages.length;
+  const aiRowObj = appendMessageDOM('assistant', 'Step 1/2: Composing musical production prompt...', metaDisplay, false, [], expectedAiIndex);
+  const aiContentEl = aiRowObj.contentEl;
+  const aiMetaEl = aiRowObj.metaEl;
+
+  abortController = new AbortController();
+
+  try {
+    const chatBaseUrl = resolveProviderBaseUrl(chatProvider);
+    const chatHeaders = { 'Content-Type': 'application/json' };
+    if (chatProvider.apiKey?.trim()) chatHeaders.Authorization = `Bearer ${chatProvider.apiKey.trim()}`;
+
+    const promptCraftRes = await fetch(`${chatBaseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: chatHeaders,
+      body: JSON.stringify({
+        model: chatModelObj.id,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are an expert music producer and audio prompt engineer. Rewrite the user request into a concise, vivid text-to-music prompt specifying genre, tempo/BPM, lead instruments, rhythm, atmosphere, and production style. Output ONLY the final prompt text with no quotes or commentary.',
+          },
+          { role: 'user', content: userIdea },
+        ],
+        max_tokens: 200,
+        temperature: 0.7,
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!promptCraftRes.ok) {
+      const errTxt = await promptCraftRes.text();
+      throw new Error(`Prompt composition failed (HTTP ${promptCraftRes.status}): ${errTxt.slice(0, 140)}`);
+    }
+
+    const craftData = await promptCraftRes.json();
+    const musicalPrompt =
+      craftData?.choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || userIdea;
+
+    const fallbackQueue = [
+      primaryModel,
+      ...allMusicModels.filter((m) => getEntryKey(m) !== getEntryKey(primaryModel)),
+    ];
+
+    let finalAudioSrc = '';
+    let usedModel = primaryModel;
+    const errors = [];
+
+    for (let i = 0; i < fallbackQueue.length; i++) {
+      const candidate = fallbackQueue[i];
+      const candProvName = PROVIDER_PRESETS[candidate.providerId]?.name || candidate.providerId;
+      const attemptLabel = i === 0
+        ? `Step 2/2: Generating audio with **${candidate.label}** (${candProvName})...`
+        : `Primary failed (${errors[errors.length - 1]}). Trying backup **${candidate.label}** (${candProvName})...`;
+
+      aiContentEl.innerHTML = renderBasicMarkdown(`${attemptLabel}\n\n> *${musicalPrompt}*`);
+      scrollToBottom();
+
+      try {
+        finalAudioSrc = await callSingleMusicProvider(candidate, musicalPrompt, abortController.signal);
+        if (finalAudioSrc) {
+          usedModel = candidate;
+          break;
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        errors.push(`${candProvName}: ${err.message}`);
+      }
+    }
+
+    if (!finalAudioSrc) {
+      throw new Error(`All audio providers failed:\n${errors.join(' | ')}`);
+    }
+
+    const usedProvName = PROVIDER_PRESETS[usedModel.providerId]?.name || usedModel.providerId;
+    metaDisplay = `${chatProvider.name} (${chatModelObj.label}) → 🎵 ${usedProvName} (${usedModel.label})`;
+    if (aiMetaEl) aiMetaEl.textContent = metaDisplay;
+
+    const storedMarkdown = `[GEN_AUDIO:${finalAudioSrc}|${musicalPrompt.replace(/\|/g, '-').replace(/\]/g, ')')}]`;
+    aiContentEl.innerHTML = renderBasicMarkdown(storedMarkdown);
+
+    currentChat.messages.push({
+      role: 'assistant',
+      content: storedMarkdown,
+      model: metaDisplay,
+      fresh: false,
+      savedMemories: [],
+    });
+    saveChats();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      aiContentEl.innerHTML = renderBasicMarkdown('*(Music generation stopped)*');
     } else {
       aiContentEl.innerHTML = `<span style="color:#f28b82;">Error: ${escapeHtml(err.message)}</span>`;
     }
