@@ -5009,31 +5009,35 @@ promptInput?.addEventListener('input', updateSendButtonState);
     setTimeout(injectPuterPopupSetting, 20);
   });
 })();
+
 // ============================================================================
-// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama@3.8.1)
+// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama@2 Resilient)
 // ============================================================================
 (function installApiaryBuiltInProvider() {
   const ARIA_MODELS = [
     {
       id: 'Aria',
       name: 'Aria (Tiny • ~92 MB • Fastest CPU)',
-      repo: 'bartowski/SmolLM2-135M-Instruct-GGUF',
-      file: 'SmolLM2-135M-Instruct-Q4_K_M.gguf',
-      url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+      urls: [
+        'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+      ],
     },
     {
       id: 'Aria-Balanced',
       name: 'Aria-Balanced (~229 MB • Better Flow)',
-      repo: 'bartowski/SmolLM2-360M-Instruct-GGUF',
-      file: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
-      url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+      urls: [
+        'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+      ],
     },
     {
       id: 'Aria-Creative',
       name: 'Aria-Creative (~398 MB • Smartest)',
-      repo: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF',
-      file: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-      url: 'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+      urls: [
+        'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+      ],
     },
   ];
 
@@ -5125,35 +5129,59 @@ promptInput?.addEventListener('input', updateSendButtonState);
     if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   }
 
-  async function importWllamaWithExplicitAssets() {
-    const sources = [
+  // Stage 1 + 2: Load @wllama/wllama@2 JS + pre-fetch WASM into same-origin Blob URL
+  let cachedRuntime = null;
+  async function loadResilientWllamaRuntime() {
+    if (cachedRuntime) return cachedRuntime;
+
+    const cdns = [
       {
-        pkg: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/index.js',
-        assets: {
-          'single-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/single-thread/wllama.wasm',
-          'multi-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/multi-thread/wllama.wasm',
-        },
+        name: 'jsDelivr',
+        js: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/index.js',
+        wasmSingle: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/single-thread/wllama.wasm',
+        wasmMulti: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
       },
       {
-        pkg: 'https://esm.sh/@wllama/wllama@3.8.1/esm/index.js',
-        assets: {
-          'single-thread/wllama.wasm': 'https://esm.sh/@wllama/wllama@3.8.1/esm/single-thread/wllama.wasm',
-          'multi-thread/wllama.wasm': 'https://esm.sh/@wllama/wllama@3.8.1/esm/multi-thread/wllama.wasm',
-        },
+        name: 'unpkg',
+        js: 'https://unpkg.com/@wllama/wllama@2/esm/index.js',
+        wasmSingle: 'https://unpkg.com/@wllama/wllama@2/esm/single-thread/wllama.wasm',
+        wasmMulti: 'https://unpkg.com/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
+      },
+      {
+        name: 'esm.sh',
+        js: 'https://esm.sh/@wllama/wllama@2/esm/index.js',
+        wasmSingle: 'https://esm.sh/@wllama/wllama@2/esm/single-thread/wllama.wasm',
+        wasmMulti: 'https://esm.sh/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
       },
     ];
-    let lastErr = null;
-    for (const src of sources) {
+
+    const errors = [];
+    for (const cdn of cdns) {
       try {
-        const mod = await import(src.pkg);
+        updateAriaBanner(true, `Connecting to ${cdn.name} for Aria CPU engine...`, 4);
+        const mod = await import(cdn.js);
         const Wllama = mod.Wllama || mod.default?.Wllama;
-        if (!Wllama) throw new Error('Wllama constructor missing in module');
-        return { Wllama, assets: src.assets };
+        if (!Wllama) throw new Error('Wllama class missing in export');
+
+        // Pre-fetch single-thread WASM as same-origin Blob so Worker never hits CORS/MIME issues
+        const wasmResp = await fetch(cdn.wasmSingle, { mode: 'cors' });
+        if (!wasmResp.ok) throw new Error(`WASM HTTP ${wasmResp.status}`);
+        const wasmBuf = await wasmResp.arrayBuffer();
+        const wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuf], { type: 'application/wasm' }));
+
+        const assets = {
+          'single-thread/wllama.wasm': wasmBlobUrl,
+          'multi-thread/wllama.wasm': wasmBlobUrl,
+        };
+
+        cachedRuntime = { Wllama, assets };
+        return cachedRuntime;
       } catch (err) {
-        lastErr = err;
+        errors.push(`${cdn.name}: ${err?.message || err}`);
       }
     }
-    throw new Error(`Could not load @wllama/wllama@3.8.1 runtime (${lastErr?.message || 'network blocked'})`);
+
+    throw new Error(`[Stage 1: WASM Runtime Blocked] Could not load @wllama/wllama@2 from any CDN (${errors.join(' | ')})`);
   }
 
   let wllamaInstance = null;
@@ -5175,8 +5203,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     loadingPromise = (async () => {
       try {
-        updateAriaBanner(true, `Loading ${target.id} WASM runtime...`, 5);
-        const { Wllama, assets } = await importWllamaWithExplicitAssets();
+        const { Wllama, assets } = await loadResilientWllamaRuntime();
 
         if (wllamaInstance) {
           try {
@@ -5186,32 +5213,79 @@ promptInput?.addEventListener('input', updateSendButtonState);
           loadedModelId = null;
         }
 
-        wllamaInstance = new Wllama(assets, {
-          parallelDownloads: 3,
-          allowOffline: true,
-        });
+        const safeThreads = Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 2), 4);
+        const modelErrors = [];
 
-        await wllamaInstance.loadModelFromUrl(target.url, {
-          n_gpu_layers: 0, // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
-          n_ctx: 2048,
-          useCache: true,
-          progressCallback: ({ loaded, total }) => {
-            if (total > 0) {
-              const pct = Math.round((loaded / total) * 100);
-              const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
-              const mbTotal = (total / (1024 * 1024)).toFixed(1);
+        // Stage 3: Try primary Hugging Face URL, then mirror, with cache fallback if storage quota is full
+        for (let i = 0; i < target.urls.length; i++) {
+          const modelUrl = target.urls[i];
+          const sourceLabel = i === 0 ? 'Hugging Face' : 'HF Mirror';
+
+          for (const useCache of [true, false]) {
+            let lastByteTime = Date.now();
+            const stallTimer = setInterval(() => {
+              if (Date.now() - lastByteTime > 25000) {
+                updateAriaBanner(true, `Connection stalled on ${sourceLabel} — retrying...`, 10);
+              }
+            }, 5000);
+
+            try {
               updateAriaBanner(
                 true,
-                `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — saved offline after this!`,
-                pct
+                `Downloading ${target.id} from ${sourceLabel}${useCache ? '' : ' (RAM-only mode)'}...`,
+                8
               );
-            }
-          },
-        });
 
-        loadedModelId = target.id;
-        updateAriaBanner(false, '', 100);
-        return wllamaInstance;
+              wllamaInstance = new Wllama(assets, {
+                parallelDownloads: 1, // Single stream prevents Hugging Face 302 Range failures
+                allowOffline: true,
+              });
+
+              await wllamaInstance.loadModelFromUrl(modelUrl, {
+                n_gpu_layers: 0,      // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
+                n_ctx: 1024,          // Safe KV-cache footprint for 8GB Windows 11 laptops
+                n_threads: safeThreads,
+                useCache,
+                progressCallback: ({ loaded, total }) => {
+                  lastByteTime = Date.now();
+                  if (total > 0) {
+                    const pct = Math.round((loaded / total) * 100);
+                    const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+                    const mbTotal = (total / (1024 * 1024)).toFixed(1);
+                    updateAriaBanner(
+                      true,
+                      `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — saved offline after this!`,
+                      pct
+                    );
+                  }
+                },
+              });
+
+              clearInterval(stallTimer);
+              loadedModelId = target.id;
+              updateAriaBanner(false, '', 100);
+              return wllamaInstance;
+            } catch (err) {
+              clearInterval(stallTimer);
+              const errMsg = err?.message || String(err);
+              modelErrors.push(`${sourceLabel} (cache=${useCache}): ${errMsg}`);
+              if (wllamaInstance) {
+                try {
+                  await wllamaInstance.exit();
+                } catch (_e) {}
+                wllamaInstance = null;
+              }
+              // Only retry useCache=false if the error was storage/cache related
+              if (useCache && !/quota|cache|storage|indexeddb/i.test(errMsg)) {
+                break;
+              }
+            }
+          }
+        }
+
+        throw new Error(
+          `[Stage 2: Model Download Failed] Could not fetch ${target.id} GGUF (${modelErrors.join(' | ')})`
+        );
       } catch (err) {
         updateAriaBanner(false, '', 0);
         throw err;
@@ -5221,6 +5295,14 @@ promptInput?.addEventListener('input', updateSendButtonState);
     })();
 
     return await loadingPromise;
+  }
+
+  function formatChatMLFallback(messages) {
+    return (
+      messages
+        .map((m) => `<|im_start|>${m.role}\n${m.content}<|im_end|>`)
+        .join('\n') + '\n<|im_start|>assistant\n'
+    );
   }
 
   const prevFetch = window.fetch.bind(window);
@@ -5268,16 +5350,28 @@ promptInput?.addEventListener('input', updateSendButtonState);
         }
 
         const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
-        const maxTokens = Math.min(payload.max_tokens || 384, 512);
+        const maxTokens = Math.min(payload.max_tokens || 320, 480);
+        const sampling = {
+          temp,
+          top_p: 0.92,
+          penalty_repeat: 1.15,
+        };
 
-        const result = await engine.createChatCompletion(cleanMessages, {
-          nPredict: maxTokens,
-          sampling: {
-            temp,
-            top_p: 0.92,
-            penalty_repeat: 1.15,
-          },
-        });
+        let result;
+        try {
+          result = await engine.createChatCompletion(cleanMessages, {
+            nPredict: maxTokens,
+            sampling,
+          });
+        } catch (_templateErr) {
+          // Stage 4 Fallback: manual ChatML completion if embedded template throws
+          const prompt = formatChatMLFallback(cleanMessages);
+          result = await engine.createCompletion(prompt, {
+            nPredict: maxTokens,
+            sampling,
+            stopTokens: ['<|im_end|>', '<|endoftext|>'],
+          });
+        }
 
         const replyText =
           typeof result === 'string'
