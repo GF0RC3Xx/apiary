@@ -5017,6 +5017,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
 // ============================================================================
 (function installApiaryBuiltInProvider() {
   const CACHE_NAME = 'apiary-aria-gguf-v1';
+  const inMemoryModelBlobs = new Map();
   const ARIA_MODELS = [
     {
       id: 'Aria',
@@ -5159,7 +5160,11 @@ promptInput?.addEventListener('input', updateSendButtonState);
       try {
         updateAriaBanner(true, `Caching local file "${file.name}" for ${modelId}...`, 65, false);
         const cacheKey = `https://apiary.local/models/${modelId}.gguf`;
-        if ('caches' in window) {
+        inMemoryModelBlobs.set(cacheKey, file);
+        if (inMemoryModelBlobs.has(cacheKey)) {
+      return inMemoryModelBlobs.get(cacheKey);
+    }
+    if ('caches' in window) {
           const cache = await caches.open(CACHE_NAME);
           await cache.put(
             cacheKey,
@@ -5238,6 +5243,9 @@ promptInput?.addEventListener('input', updateSendButtonState);
   async function fetchModelBlobWithCache(target) {
     const cacheKey = `https://apiary.local/models/${target.id}.gguf`;
 
+    if (inMemoryModelBlobs.has(cacheKey)) {
+      return inMemoryModelBlobs.get(cacheKey);
+    }
     if ('caches' in window) {
       try {
         const cache = await caches.open(CACHE_NAME);
