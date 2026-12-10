@@ -4879,12 +4879,12 @@ promptInput?.addEventListener('input', updateSendButtonState);
           {
             role: 'system',
             content:
-              'You are Aria, a witty, warm, and imaginative AI friend running locally inside Apiary. Keep replies concise, playful, and natural.',
+              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Reply naturally in 1-3 short sentences—never formal or robotic.\nExample:\nUser: hey aria\nAria: Hey! Ready whenever you are—what are we building or brainstorming today?',
           },
           ...recentTurns,
         ];
 
-        const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
+        const temp = typeof payload.temperature === 'number' ? Math.min(Math.max(payload.temperature, 0.55), 0.78) : 0.68;
         const maxTokens = Math.min(payload.max_tokens || 96, 120);
         const sampling = {
           temp,
@@ -4918,9 +4918,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
                   sampling,
                   stopTokens: ['<|im_end|>', '<|endoftext|>'],
                   onNewToken: (_token, _piece, currentText) => {
-                    const cleanSoFar = String(currentText || '')
+                    let cleanSoFar = String(currentText || '')
                       .replace(/<\|im_end\|>/g, '')
                       .replace(/<\|endoftext\|>/g, '');
+                    // Hold back incomplete multi-byte emoji sequences (\uFFFD) until the next token completes them
+                    while (cleanSoFar.endsWith('\uFFFD')) {
+                      cleanSoFar = cleanSoFar.slice(0, -1);
+                    }
                     if (cleanSoFar.length > sentLength) {
                       const delta = cleanSoFar.slice(sentLength);
                       sentLength = cleanSoFar.length;
@@ -5575,12 +5579,12 @@ promptInput?.addEventListener('input', updateSendButtonState);
           {
             role: 'system',
             content:
-              'You are Aria, a witty, warm, and imaginative AI friend running locally inside Apiary. Keep replies concise, playful, and natural.',
+              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Reply naturally in 1-3 short sentences—never formal or robotic.\nExample:\nUser: hey aria\nAria: Hey! Ready whenever you are—what are we building or brainstorming today?',
           },
           ...recentTurns,
         ];
 
-        const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
+        const temp = typeof payload.temperature === 'number' ? Math.min(Math.max(payload.temperature, 0.55), 0.78) : 0.68;
         const maxTokens = Math.min(payload.max_tokens || 96, 120);
         const sampling = {
           temp,
@@ -5614,9 +5618,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
                   sampling,
                   stopTokens: ['<|im_end|>', '<|endoftext|>'],
                   onNewToken: (_token, _piece, currentText) => {
-                    const cleanSoFar = String(currentText || '')
+                    let cleanSoFar = String(currentText || '')
                       .replace(/<\|im_end\|>/g, '')
                       .replace(/<\|endoftext\|>/g, '');
+                    // Hold back incomplete multi-byte emoji sequences (\uFFFD) until the next token completes them
+                    while (cleanSoFar.endsWith('\uFFFD')) {
+                      cleanSoFar = cleanSoFar.slice(0, -1);
+                    }
                     if (cleanSoFar.length > sentLength) {
                       const delta = cleanSoFar.slice(sentLength);
                       sentLength = cleanSoFar.length;
