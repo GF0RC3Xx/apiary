@@ -5010,33 +5010,35 @@ promptInput?.addEventListener('input', updateSendButtonState);
   });
 })();
 
+
 // ============================================================================
-// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama@2 Resilient)
+// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (Direct Stream + Cache API)
 // ============================================================================
 (function installApiaryBuiltInProvider() {
+  const CACHE_NAME = 'apiary-aria-gguf-v1';
   const ARIA_MODELS = [
     {
       id: 'Aria',
       name: 'Aria (Tiny • ~92 MB • Fastest CPU)',
       urls: [
-        'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
-        'https://hf-mirror.com/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+        'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf?download=true',
+        'https://hf-mirror.com/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf?download=true',
       ],
     },
     {
       id: 'Aria-Balanced',
       name: 'Aria-Balanced (~229 MB • Better Flow)',
       urls: [
-        'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
-        'https://hf-mirror.com/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+        'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true',
+        'https://hf-mirror.com/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true',
       ],
     },
     {
       id: 'Aria-Creative',
       name: 'Aria-Creative (~398 MB • Smartest)',
       urls: [
-        'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-        'https://hf-mirror.com/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+        'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf?download=true',
+        'https://hf-mirror.com/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf?download=true',
       ],
     },
   ];
@@ -5129,7 +5131,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
     if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   }
 
-  // Stage 1 + 2: Load @wllama/wllama@2 JS + pre-fetch WASM into same-origin Blob URL
   let cachedRuntime = null;
   async function loadResilientWllamaRuntime() {
     if (cachedRuntime) return cachedRuntime;
@@ -5139,19 +5140,16 @@ promptInput?.addEventListener('input', updateSendButtonState);
         name: 'jsDelivr',
         js: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/index.js',
         wasmSingle: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/single-thread/wllama.wasm',
-        wasmMulti: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
       },
       {
         name: 'unpkg',
         js: 'https://unpkg.com/@wllama/wllama@2/esm/index.js',
         wasmSingle: 'https://unpkg.com/@wllama/wllama@2/esm/single-thread/wllama.wasm',
-        wasmMulti: 'https://unpkg.com/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
       },
       {
         name: 'esm.sh',
         js: 'https://esm.sh/@wllama/wllama@2/esm/index.js',
         wasmSingle: 'https://esm.sh/@wllama/wllama@2/esm/single-thread/wllama.wasm',
-        wasmMulti: 'https://esm.sh/@wllama/wllama@2/esm/multi-thread/wllama.wasm',
       },
     ];
 
@@ -5161,27 +5159,122 @@ promptInput?.addEventListener('input', updateSendButtonState);
         updateAriaBanner(true, `Connecting to ${cdn.name} for Aria CPU engine...`, 4);
         const mod = await import(cdn.js);
         const Wllama = mod.Wllama || mod.default?.Wllama;
-        if (!Wllama) throw new Error('Wllama class missing in export');
+        if (!Wllama) throw new Error('Wllama class missing');
 
-        // Pre-fetch single-thread WASM as same-origin Blob so Worker never hits CORS/MIME issues
         const wasmResp = await fetch(cdn.wasmSingle, { mode: 'cors' });
         if (!wasmResp.ok) throw new Error(`WASM HTTP ${wasmResp.status}`);
         const wasmBuf = await wasmResp.arrayBuffer();
         const wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuf], { type: 'application/wasm' }));
 
-        const assets = {
-          'single-thread/wllama.wasm': wasmBlobUrl,
-          'multi-thread/wllama.wasm': wasmBlobUrl,
+        cachedRuntime = {
+          Wllama,
+          assets: {
+            'single-thread/wllama.wasm': wasmBlobUrl,
+            'multi-thread/wllama.wasm': wasmBlobUrl,
+          },
         };
-
-        cachedRuntime = { Wllama, assets };
         return cachedRuntime;
       } catch (err) {
         errors.push(`${cdn.name}: ${err?.message || err}`);
       }
     }
 
-    throw new Error(`[Stage 1: WASM Runtime Blocked] Could not load @wllama/wllama@2 from any CDN (${errors.join(' | ')})`);
+    throw new Error(`[Stage 1: WASM Runtime Blocked] (${errors.join(' | ')})`);
+  }
+
+  // Direct streaming downloader with Cache API persistence (bypasses wllama HEAD/Range issues)
+  async function fetchModelBlobWithCache(target) {
+    const cacheKey = `https://apiary.local/models/${target.id}.gguf`;
+
+    // 1. Check Cache Storage first for instant offline loads
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const cachedResp = await cache.match(cacheKey);
+        if (cachedResp) {
+          updateAriaBanner(true, `Loading ${target.id} from offline browser cache...`, 92);
+          const blob = await cachedResp.blob();
+          if (blob && blob.size > 1024 * 1024) {
+            return blob;
+          }
+        }
+      } catch (_cacheErr) {}
+    }
+
+    // 2. Stream directly from Hugging Face, then HF Mirror
+    const errors = [];
+    for (let i = 0; i < target.urls.length; i++) {
+      const url = target.urls[i];
+      const label = i === 0 ? 'Hugging Face' : 'HF Mirror';
+      try {
+        updateAriaBanner(true, `Connecting to ${label} for ${target.id}...`, 6);
+        const resp = await fetch(url, {
+          method: 'GET',
+          mode: 'cors',
+          credentials: 'omit',
+          redirect: 'follow',
+        });
+
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+
+        const total = Number(resp.headers.get('content-length') || 0);
+        if (!resp.body) {
+          const blob = await resp.blob();
+          return blob;
+        }
+
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loaded += value.byteLength;
+
+          if (total > 0) {
+            const pct = Math.min(95, Math.round((loaded / total) * 95));
+            const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+            const mbTotal = (total / (1024 * 1024)).toFixed(1);
+            updateAriaBanner(
+              true,
+              `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — offline forever after this!`,
+              pct
+            );
+          } else {
+            const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+            updateAriaBanner(true, `Downloading ${target.id} (${mbLoaded} MB)...`, 50);
+          }
+        }
+
+        const blob = new Blob(chunks, { type: 'application/octet-stream' });
+
+        // Persist in Cache API so future reloads work offline in <1s
+        if ('caches' in window && blob.size > 1024 * 1024) {
+          try {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(
+              cacheKey,
+              new Response(blob, {
+                status: 200,
+                headers: { 'Content-Type': 'application/octet-stream' },
+              })
+            );
+          } catch (_quotaErr) {
+            // Safe to ignore if disk cache quota is tight; blob is already in RAM
+          }
+        }
+
+        return blob;
+      } catch (err) {
+        errors.push(`${label}: ${err?.message || err}`);
+      }
+    }
+
+    throw new Error(`[Stage 2: Model Download Failed] Could not fetch ${target.id} GGUF (${errors.join(' | ')})`);
   }
 
   let wllamaInstance = null;
@@ -5203,7 +5296,10 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     loadingPromise = (async () => {
       try {
-        const { Wllama, assets } = await loadResilientWllamaRuntime();
+        const [{ Wllama, assets }, modelBlob] = await Promise.all([
+          loadResilientWllamaRuntime(),
+          fetchModelBlobWithCache(target),
+        ]);
 
         if (wllamaInstance) {
           try {
@@ -5213,79 +5309,20 @@ promptInput?.addEventListener('input', updateSendButtonState);
           loadedModelId = null;
         }
 
+        updateAriaBanner(true, `Initializing ${target.id} neural weights on CPU...`, 97);
+
         const safeThreads = Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 2), 4);
-        const modelErrors = [];
+        wllamaInstance = new Wllama(assets, { allowOffline: true });
 
-        // Stage 3: Try primary Hugging Face URL, then mirror, with cache fallback if storage quota is full
-        for (let i = 0; i < target.urls.length; i++) {
-          const modelUrl = target.urls[i];
-          const sourceLabel = i === 0 ? 'Hugging Face' : 'HF Mirror';
+        await wllamaInstance.loadModel([modelBlob], {
+          n_gpu_layers: 0,      // Strict CPU-only: prevents Intel Iris Xe VRAM crashes
+          n_ctx: 1024,          // Light KV-cache for 8GB Windows laptops
+          n_threads: safeThreads,
+        });
 
-          for (const useCache of [true, false]) {
-            let lastByteTime = Date.now();
-            const stallTimer = setInterval(() => {
-              if (Date.now() - lastByteTime > 25000) {
-                updateAriaBanner(true, `Connection stalled on ${sourceLabel} — retrying...`, 10);
-              }
-            }, 5000);
-
-            try {
-              updateAriaBanner(
-                true,
-                `Downloading ${target.id} from ${sourceLabel}${useCache ? '' : ' (RAM-only mode)'}...`,
-                8
-              );
-
-              wllamaInstance = new Wllama(assets, {
-                parallelDownloads: 1, // Single stream prevents Hugging Face 302 Range failures
-                allowOffline: true,
-              });
-
-              await wllamaInstance.loadModelFromUrl(modelUrl, {
-                n_gpu_layers: 0,      // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
-                n_ctx: 1024,          // Safe KV-cache footprint for 8GB Windows 11 laptops
-                n_threads: safeThreads,
-                useCache,
-                progressCallback: ({ loaded, total }) => {
-                  lastByteTime = Date.now();
-                  if (total > 0) {
-                    const pct = Math.round((loaded / total) * 100);
-                    const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
-                    const mbTotal = (total / (1024 * 1024)).toFixed(1);
-                    updateAriaBanner(
-                      true,
-                      `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — saved offline after this!`,
-                      pct
-                    );
-                  }
-                },
-              });
-
-              clearInterval(stallTimer);
-              loadedModelId = target.id;
-              updateAriaBanner(false, '', 100);
-              return wllamaInstance;
-            } catch (err) {
-              clearInterval(stallTimer);
-              const errMsg = err?.message || String(err);
-              modelErrors.push(`${sourceLabel} (cache=${useCache}): ${errMsg}`);
-              if (wllamaInstance) {
-                try {
-                  await wllamaInstance.exit();
-                } catch (_e) {}
-                wllamaInstance = null;
-              }
-              // Only retry useCache=false if the error was storage/cache related
-              if (useCache && !/quota|cache|storage|indexeddb/i.test(errMsg)) {
-                break;
-              }
-            }
-          }
-        }
-
-        throw new Error(
-          `[Stage 2: Model Download Failed] Could not fetch ${target.id} GGUF (${modelErrors.join(' | ')})`
-        );
+        loadedModelId = target.id;
+        updateAriaBanner(false, '', 100);
+        return wllamaInstance;
       } catch (err) {
         updateAriaBanner(false, '', 0);
         throw err;
@@ -5364,7 +5401,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
             sampling,
           });
         } catch (_templateErr) {
-          // Stage 4 Fallback: manual ChatML completion if embedded template throws
           const prompt = formatChatMLFallback(cleanMessages);
           result = await engine.createCompletion(prompt, {
             nPredict: maxTokens,
