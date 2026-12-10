@@ -4900,6 +4900,115 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
 
 
+
+
+// ============================================================================
+// PUTER.JS POPUP TOGGLE IN SETTINGS (Default: OFF to stop annoying popups)
+// ============================================================================
+(function installPuterPopupToggle() {
+  const PUTER_POPUP_KEY = 'apiary_puter_popups_enabled_v1';
+
+  // Default to false (OFF) so Puter stops popping up windows until toggled ON
+  if (localStorage.getItem(PUTER_POPUP_KEY) === null) {
+    localStorage.setItem(PUTER_POPUP_KEY, 'false');
+  }
+
+  function arePuterPopupsEnabled() {
+    return localStorage.getItem(PUTER_POPUP_KEY) === 'true';
+  }
+
+  // Intercept window.open so Puter.js SDK cannot open login/verification popups when OFF
+  const origWindowOpen = window.open.bind(window);
+  window.open = function (url, target, features) {
+    const urlStr = String(url || '');
+    if (!arePuterPopupsEnabled() && urlStr.includes('puter.com')) {
+      console.info('[Apiary] Blocked Puter.js popup (toggle in Settings -> Puter.js Popups):', urlStr);
+      return null;
+    }
+    return origWindowOpen(url, target, features);
+  };
+
+  // Also intercept https://puter.local/v1 calls when popups are OFF and user isn't signed in
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (url.startsWith('https://puter.local/v1') && !arePuterPopupsEnabled()) {
+      const signedIn = Boolean(window.puter?.auth?.isSignedIn?.());
+      if (url.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: 'gpt-4o-mini' },
+              { id: 'gpt-4o' },
+              { id: 'claude-sonnet-4' },
+              { id: 'gemini-2.5-flash' },
+              { id: 'deepseek-chat' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (!signedIn) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: 'Puter.js popups are turned OFF in Settings. Enable "Puter.js Popups" in Settings if you want to sign in to Puter.',
+            },
+          }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+    return prevFetch(input, init);
+  };
+
+  function injectPuterPopupSetting() {
+    const modalBody =
+      document.querySelector('#settingsModal .modal-body') ||
+      document.getElementById('workerProxyBox')?.parentElement ||
+      document.getElementById('providerBaseUrlInput')?.closest('div')?.parentElement;
+
+    if (!modalBody || document.getElementById('puterPopupToggleBox')) return;
+
+    const box = document.createElement('div');
+    box.id = 'puterPopupToggleBox';
+    box.className = 'worker-proxy-box';
+    box.innerHTML =
+      `<div class="worker-proxy-row">` +
+        `<div>` +
+          `<strong style="font-size:0.86rem;color:#a8c7fa;">Puter.js Login & Verification Popups</strong>` +
+          `<div style="font-size:0.74rem;color:var(--text-secondary);">Turn OFF to stop Puter.js from opening auth or phone-verification popup windows.</div>` +
+        `</div>` +
+        `<button type="button" id="togglePuterPopupsBtn" class="header-hive-pill" style="font-weight:600;"></button>` +
+      `</div>`;
+
+    const workerBox = document.getElementById('workerProxyBox');
+    if (workerBox && workerBox.nextSibling) {
+      modalBody.insertBefore(box, workerBox.nextSibling);
+    } else {
+      modalBody.insertBefore(box, modalBody.firstChild);
+    }
+
+    const btn = document.getElementById('togglePuterPopupsBtn');
+    function refreshLabel() {
+      const enabled = arePuterPopupsEnabled();
+      btn.textContent = enabled ? 'Puter Popups: ON' : 'Puter Popups: OFF';
+      btn.classList.toggle('active', enabled);
+    }
+    refreshLabel();
+
+    btn.addEventListener('click', () => {
+      const next = !arePuterPopupsEnabled();
+      localStorage.setItem(PUTER_POPUP_KEY, next ? 'true' : 'false');
+      refreshLabel();
+    });
+  }
+
+  injectPuterPopupSetting();
+  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    setTimeout(injectPuterPopupSetting, 20);
+  });
+})();
 // ============================================================================
 // APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama@3.8.1)
 // ============================================================================
@@ -5016,25 +5125,30 @@ promptInput?.addEventListener('input', updateSendButtonState);
     if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   }
 
-  async function importWllamaWithFallback() {
+  async function importWllamaWithExplicitAssets() {
     const sources = [
       {
         pkg: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/index.js',
-        cdn: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/wasm-from-cdn.js',
+        assets: {
+          'single-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/single-thread/wllama.wasm',
+          'multi-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/multi-thread/wllama.wasm',
+        },
       },
       {
         pkg: 'https://esm.sh/@wllama/wllama@3.8.1/esm/index.js',
-        cdn: 'https://esm.sh/@wllama/wllama@3.8.1/esm/wasm-from-cdn.js',
+        assets: {
+          'single-thread/wllama.wasm': 'https://esm.sh/@wllama/wllama@3.8.1/esm/single-thread/wllama.wasm',
+          'multi-thread/wllama.wasm': 'https://esm.sh/@wllama/wllama@3.8.1/esm/multi-thread/wllama.wasm',
+        },
       },
     ];
     let lastErr = null;
     for (const src of sources) {
       try {
-        const [{ Wllama }, wasmMod] = await Promise.all([
-          import(src.pkg),
-          import(src.cdn),
-        ]);
-        return { Wllama, WasmFromCDN: wasmMod.default };
+        const mod = await import(src.pkg);
+        const Wllama = mod.Wllama || mod.default?.Wllama;
+        if (!Wllama) throw new Error('Wllama constructor missing in module');
+        return { Wllama, assets: src.assets };
       } catch (err) {
         lastErr = err;
       }
@@ -5062,7 +5176,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     loadingPromise = (async () => {
       try {
         updateAriaBanner(true, `Loading ${target.id} WASM runtime...`, 5);
-        const { Wllama, WasmFromCDN } = await importWllamaWithFallback();
+        const { Wllama, assets } = await importWllamaWithExplicitAssets();
 
         if (wllamaInstance) {
           try {
@@ -5072,12 +5186,12 @@ promptInput?.addEventListener('input', updateSendButtonState);
           loadedModelId = null;
         }
 
-        wllamaInstance = new Wllama(WasmFromCDN, {
+        wllamaInstance = new Wllama(assets, {
           parallelDownloads: 3,
           allowOffline: true,
         });
 
-        await wllamaInstance.loadModelFromHF(target.repo, target.file, {
+        await wllamaInstance.loadModelFromUrl(target.url, {
           n_gpu_layers: 0, // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
           n_ctx: 2048,
           useCache: true,
@@ -5153,18 +5267,24 @@ promptInput?.addEventListener('input', updateSendButtonState);
           });
         }
 
-        const result = await engine.createChatCompletion({
-          messages: cleanMessages,
-          max_tokens: Math.min(payload.max_tokens || 512, 768),
-          temperature: typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9,
-          top_p: 0.92,
-          repeat_penalty: 1.15,
+        const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
+        const maxTokens = Math.min(payload.max_tokens || 384, 512);
+
+        const result = await engine.createChatCompletion(cleanMessages, {
+          nPredict: maxTokens,
+          sampling: {
+            temp,
+            top_p: 0.92,
+            penalty_repeat: 1.15,
+          },
         });
 
         const replyText =
-          result?.choices?.[0]?.message?.content ||
-          result?.content ||
-          'Hmm, my thoughts came up blank—try asking that again!';
+          typeof result === 'string'
+            ? result
+            : result?.choices?.[0]?.message?.content ||
+              result?.content ||
+              'Hmm, my thoughts came up blank—try asking that again!';
 
         return new Response(
           JSON.stringify({
@@ -5183,112 +5303,4 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     return prevFetch(input, init);
   };
-})();
-
-// ============================================================================
-// PUTER.JS POPUP TOGGLE IN SETTINGS (Default: OFF to stop annoying popups)
-// ============================================================================
-(function installPuterPopupToggle() {
-  const PUTER_POPUP_KEY = 'apiary_puter_popups_enabled_v1';
-
-  // Default to false (OFF) so Puter stops popping up windows until toggled ON
-  if (localStorage.getItem(PUTER_POPUP_KEY) === null) {
-    localStorage.setItem(PUTER_POPUP_KEY, 'false');
-  }
-
-  function arePuterPopupsEnabled() {
-    return localStorage.getItem(PUTER_POPUP_KEY) === 'true';
-  }
-
-  // Intercept window.open so Puter.js SDK cannot open login/verification popups when OFF
-  const origWindowOpen = window.open.bind(window);
-  window.open = function (url, target, features) {
-    const urlStr = String(url || '');
-    if (!arePuterPopupsEnabled() && urlStr.includes('puter.com')) {
-      console.info('[Apiary] Blocked Puter.js popup (toggle in Settings -> Puter.js Popups):', urlStr);
-      return null;
-    }
-    return origWindowOpen(url, target, features);
-  };
-
-  // Also intercept https://puter.local/v1 calls when popups are OFF and user isn't signed in
-  const prevFetch = window.fetch.bind(window);
-  window.fetch = async function (input, init = {}) {
-    const url = typeof input === 'string' ? input : input?.url || '';
-    if (url.startsWith('https://puter.local/v1') && !arePuterPopupsEnabled()) {
-      const signedIn = Boolean(window.puter?.auth?.isSignedIn?.());
-      if (url.endsWith('/models')) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              { id: 'gpt-4o-mini' },
-              { id: 'gpt-4o' },
-              { id: 'claude-sonnet-4' },
-              { id: 'gemini-2.5-flash' },
-              { id: 'deepseek-chat' },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (!signedIn) {
-        return new Response(
-          JSON.stringify({
-            error: {
-              message: 'Puter.js popups are turned OFF in Settings. Enable "Puter.js Popups" in Settings if you want to sign in to Puter.',
-            },
-          }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-    }
-    return prevFetch(input, init);
-  };
-
-  function injectPuterPopupSetting() {
-    const modalBody =
-      document.querySelector('#settingsModal .modal-body') ||
-      document.getElementById('workerProxyBox')?.parentElement ||
-      document.getElementById('providerBaseUrlInput')?.closest('div')?.parentElement;
-
-    if (!modalBody || document.getElementById('puterPopupToggleBox')) return;
-
-    const box = document.createElement('div');
-    box.id = 'puterPopupToggleBox';
-    box.className = 'worker-proxy-box';
-    box.innerHTML =
-      `<div class="worker-proxy-row">` +
-        `<div>` +
-          `<strong style="font-size:0.86rem;color:#a8c7fa;">Puter.js Login & Verification Popups</strong>` +
-          `<div style="font-size:0.74rem;color:var(--text-secondary);">Turn OFF to stop Puter.js from opening auth or phone-verification popup windows.</div>` +
-        `</div>` +
-        `<button type="button" id="togglePuterPopupsBtn" class="header-hive-pill" style="font-weight:600;"></button>` +
-      `</div>`;
-
-    const workerBox = document.getElementById('workerProxyBox');
-    if (workerBox && workerBox.nextSibling) {
-      modalBody.insertBefore(box, workerBox.nextSibling);
-    } else {
-      modalBody.insertBefore(box, modalBody.firstChild);
-    }
-
-    const btn = document.getElementById('togglePuterPopupsBtn');
-    function refreshLabel() {
-      const enabled = arePuterPopupsEnabled();
-      btn.textContent = enabled ? 'Puter Popups: ON' : 'Puter Popups: OFF';
-      btn.classList.toggle('active', enabled);
-    }
-    refreshLabel();
-
-    btn.addEventListener('click', () => {
-      const next = !arePuterPopupsEnabled();
-      localStorage.setItem(PUTER_POPUP_KEY, next ? 'true' : 'false');
-      refreshLabel();
-    });
-  }
-
-  injectPuterPopupSetting();
-  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
-    setTimeout(injectPuterPopupSetting, 20);
-  });
 })();
