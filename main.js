@@ -4875,12 +4875,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
             ).slice(0, 600),
           }));
 
-        const cleanMessages = [
+                const cleanMessages = [
           {
             role: 'system',
-            content:
-              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Keep replies fun, complete, and include 1-2 expressive emojis when appropriate.\nExample:\nUser: hey aria, give me a random thought and an emoji\nAria: Did you know sea otters hold hands while they sleep so they do not drift apart? 🦦✨',
+            content: 'You are Aria, a witty, chill AI friend in Apiary. Reply directly in 1-2 fun sentences with 1-2 emojis.',
           },
+          { role: 'user', content: 'hey aria, say hi!' },
+          { role: 'assistant', content: 'Hey! Ready whenever you are—what are we building today? ✨' },
           ...recentTurns,
         ];
 
@@ -5575,12 +5576,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
             ).slice(0, 600),
           }));
 
-        const cleanMessages = [
+                const cleanMessages = [
           {
             role: 'system',
-            content:
-              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Keep replies fun, complete, and include 1-2 expressive emojis when appropriate.\nExample:\nUser: hey aria, give me a random thought and an emoji\nAria: Did you know sea otters hold hands while they sleep so they do not drift apart? 🦦✨',
+            content: 'You are Aria, a witty, chill AI friend in Apiary. Reply directly in 1-2 fun sentences with 1-2 emojis.',
           },
+          { role: 'user', content: 'hey aria, say hi!' },
+          { role: 'assistant', content: 'Hey! Ready whenever you are—what are we building today? ✨' },
           ...recentTurns,
         ];
 
