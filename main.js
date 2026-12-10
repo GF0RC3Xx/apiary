@@ -4897,3 +4897,216 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return await imageElementToDataUrl(imgEl);
   };
 })();
+// ============================================================================
+// ARIA LOCAL CPU ENGINE (@wllama/wllama - Zero GPU, 8GB-RAM Safe, Offline)
+// ============================================================================
+(function installAriaLocalCpuEngine() {
+  const ARIA_MODELS = [
+    {
+      id: 'aria-smollm2-135m',
+      label: 'Aria Tiny (SmolLM2 135M • ~92 MB • Fastest)',
+      url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    },
+    {
+      id: 'aria-smollm2-360m',
+      label: 'Aria Balanced (SmolLM2 360M • ~229 MB • Better Flow)',
+      url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+    },
+    {
+      id: 'aria-qwen25-0.5b',
+      label: 'Aria Creative (Qwen 2.5 0.5B • ~398 MB • Smartest)',
+      url: 'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+    },
+  ];
+
+  // 1. Register Aria as a built-in keyless provider
+  if (typeof PROVIDER_PRESETS !== 'undefined' && !PROVIDER_PRESETS.aria) {
+    PROVIDER_PRESETS.aria = {
+      id: 'aria',
+      name: 'Aria (Local CPU)',
+      defaultUrl: 'https://aria.local/v1',
+      noKeyRequired: true,
+      defaultModels: ARIA_MODELS.map((m) => m.id),
+    };
+  }
+
+  if (typeof providers === 'object' && providers && !providers.aria) {
+    providers.aria = {
+      id: 'aria',
+      name: 'Aria (Local CPU)',
+      baseUrl: 'https://aria.local/v1',
+      apiKey: '',
+      enabled: true,
+      models: ARIA_MODELS.map((m) => m.id),
+    };
+    if (typeof saveProviders === 'function') {
+      saveProviders();
+    }
+  }
+
+  if (typeof window.isProviderConfigured === 'function') {
+    const prevCheck = window.isProviderConfigured;
+    window.isProviderConfigured = function (providerId) {
+      if (providerId === 'aria') return true;
+      return prevCheck(providerId);
+    };
+  }
+
+  // 2. Progress banner helpers for one-time GGUF caching
+  function updateAriaBanner(visible, text, pct = 0) {
+    let banner = document.getElementById('ariaLocalBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'ariaLocalBanner';
+      banner.innerHTML =
+        `<div id="ariaBannerText" style="font-weight:500;"></div>` +
+        `<div class="aria-bar-track"><div id="ariaBannerFill" class="aria-bar-fill"></div></div>`;
+      document.body.appendChild(banner);
+    }
+    banner.style.display = visible ? 'flex' : 'none';
+    const textEl = document.getElementById('ariaBannerText');
+    const fillEl = document.getElementById('ariaBannerFill');
+    if (textEl) textEl.textContent = text;
+    if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  }
+
+  let wllamaInstance = null;
+  let loadedModelId = null;
+  let loadingPromise = null;
+
+  async function getLoadedAriaEngine(requestedId) {
+    const target = ARIA_MODELS.find((m) => m.id === requestedId) || ARIA_MODELS[0];
+
+    if (wllamaInstance && loadedModelId === target.id && wllamaInstance.isModelLoaded()) {
+      return wllamaInstance;
+    }
+
+    if (loadingPromise) {
+      return await loadingPromise;
+    }
+
+    loadingPromise = (async () => {
+      try {
+        updateAriaBanner(true, `Initializing Aria CPU runtime...`, 5);
+        const mod = await import('https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/+esm');
+        const WllamaClass = mod.Wllama;
+
+        if (wllamaInstance) {
+          try {
+            await wllamaInstance.exit();
+          } catch (_e) {}
+          wllamaInstance = null;
+          loadedModelId = null;
+        }
+
+        const wasmConfig = {
+          default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm',
+        };
+
+        wllamaInstance = new WllamaClass(wasmConfig, { parallelDownloads: 3 });
+
+        await wllamaInstance.loadModelFromUrl(target.url, {
+          n_gpu_layers: 0, // Strict CPU-only mode: prevents Intel Iris Xe VRAM crashes
+          n_ctx: 2048,     // Keeps RAM usage light on 8GB Windows systems
+          useCache: true,
+          allowOffline: true,
+          progressCallback: ({ loaded, total }) => {
+            if (total > 0) {
+              const pct = Math.round((loaded / total) * 100);
+              const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+              const mbTotal = (total / (1024 * 1024)).toFixed(1);
+              updateAriaBanner(
+                true,
+                `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — saved offline after this!`,
+                pct
+              );
+            }
+          },
+        });
+
+        loadedModelId = target.id;
+        updateAriaBanner(false, '', 100);
+        return wllamaInstance;
+      } catch (err) {
+        updateAriaBanner(false, '', 0);
+        throw err;
+      } finally {
+        loadingPromise = null;
+      }
+    })();
+
+    return await loadingPromise;
+  }
+
+  // 3. Intercept https://aria.local/v1 requests
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.startsWith('https://aria.local/v1')) {
+      return prevFetch(input, init);
+    }
+
+    try {
+      if (url.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({
+            data: ARIA_MODELS.map((m) => ({ id: m.id, name: m.label })),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.endsWith('/chat/completions')) {
+        const payload = init.body ? JSON.parse(init.body) : {};
+        const modelId = payload.model || ARIA_MODELS[0].id;
+        const engine = await getLoadedAriaEngine(modelId);
+
+        // Give Aria a lively, natural voice if no custom system message is present
+        const rawMessages = Array.isArray(payload.messages) ? payload.messages : [];
+        const cleanMessages = rawMessages.map((m) => ({
+          role: m.role,
+          content: Array.isArray(m.content)
+            ? m.content.map((p) => p.text || '').join('\n')
+            : String(m.content || ''),
+        }));
+
+        const hasSystem = cleanMessages.some((m) => m.role === 'system');
+        if (!hasSystem) {
+          cleanMessages.unshift({
+            role: 'system',
+            content:
+              'You are Aria, a warm, witty, and imaginative conversational companion running locally in Apiary. Speak naturally like a thoughtful friend—never stiff, robotic, or overly formal.',
+          });
+        }
+
+        const result = await engine.createChatCompletion({
+          messages: cleanMessages,
+          max_tokens: Math.min(payload.max_tokens || 512, 768),
+          temperature: typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9,
+          top_p: 0.92,
+          repeat_penalty: 1.15,
+        });
+
+        const replyText =
+          result?.choices?.[0]?.message?.content ||
+          result?.content ||
+          'Hmm, my thoughts came up blank—try asking that again!';
+
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { role: 'assistant', content: replyText.trim() } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    } catch (err) {
+      const msg = err?.message || String(err);
+      return new Response(
+        JSON.stringify({ error: { message: `Aria Local CPU: ${msg}` } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return prevFetch(input, init);
+  };
+})();
