@@ -4879,13 +4879,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
           {
             role: 'system',
             content:
-              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Reply naturally in 1-3 short sentences—never formal or robotic.\nExample:\nUser: hey aria\nAria: Hey! Ready whenever you are—what are we building or brainstorming today?',
+              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Keep replies fun, complete, and include 1-2 expressive emojis when appropriate.\nExample:\nUser: hey aria, give me a random thought and an emoji\nAria: Did you know sea otters hold hands while they sleep so they do not drift apart? 🦦✨',
           },
           ...recentTurns,
         ];
 
         const temp = typeof payload.temperature === 'number' ? Math.min(Math.max(payload.temperature, 0.55), 0.78) : 0.68;
-        const maxTokens = Math.min(payload.max_tokens || 96, 120);
+        const maxTokens = Math.min(payload.max_tokens || 200, 240);
         const sampling = {
           temp,
           top_p: 0.92,
@@ -5579,13 +5579,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
           {
             role: 'system',
             content:
-              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Reply naturally in 1-3 short sentences—never formal or robotic.\nExample:\nUser: hey aria\nAria: Hey! Ready whenever you are—what are we building or brainstorming today?',
+              'You are Aria, a witty, chill, and creative AI friend built into Apiary. Keep replies fun, complete, and include 1-2 expressive emojis when appropriate.\nExample:\nUser: hey aria, give me a random thought and an emoji\nAria: Did you know sea otters hold hands while they sleep so they do not drift apart? 🦦✨',
           },
           ...recentTurns,
         ];
 
         const temp = typeof payload.temperature === 'number' ? Math.min(Math.max(payload.temperature, 0.55), 0.78) : 0.68;
-        const maxTokens = Math.min(payload.max_tokens || 96, 120);
+        const maxTokens = Math.min(payload.max_tokens || 200, 240);
         const sampling = {
           temp,
           top_p: 0.92,
