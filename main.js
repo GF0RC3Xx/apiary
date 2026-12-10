@@ -4899,35 +4899,35 @@ promptInput?.addEventListener('input', updateSendButtonState);
 })();
 
 
+
 // ============================================================================
-// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama)
+// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama@3.8.1)
 // ============================================================================
 (function installApiaryBuiltInProvider() {
   const ARIA_MODELS = [
     {
       id: 'Aria',
       name: 'Aria (Tiny • ~92 MB • Fastest CPU)',
-      price: 'Free (Local)',
-      free: true,
+      repo: 'bartowski/SmolLM2-135M-Instruct-GGUF',
+      file: 'SmolLM2-135M-Instruct-Q4_K_M.gguf',
       url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
     },
     {
       id: 'Aria-Balanced',
       name: 'Aria-Balanced (~229 MB • Better Flow)',
-      price: 'Free (Local)',
-      free: true,
+      repo: 'bartowski/SmolLM2-360M-Instruct-GGUF',
+      file: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
       url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
     },
     {
       id: 'Aria-Creative',
       name: 'Aria-Creative (~398 MB • Smartest)',
-      price: 'Free (Local)',
-      free: true,
+      repo: 'bartowski/Qwen2.5-0.5B-Instruct-GGUF',
+      file: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
       url: 'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
     },
   ];
 
-  // Match the exact model entry shape used by existing providers in Apiary
   function buildFormattedAriaModels() {
     let sampleEntry = null;
     if (typeof providers === 'object' && providers) {
@@ -4950,7 +4950,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
     }));
   }
 
-  // 1. Register Apiary preset with proper placeholder so it never says "undefined"
   if (typeof PROVIDER_PRESETS !== 'undefined') {
     delete PROVIDER_PRESETS.aria;
     PROVIDER_PRESETS.apiary = {
@@ -4964,11 +4963,8 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  // 2. Ensure providers.apiary exists AND always has Aria models populated
   if (typeof providers === 'object' && providers) {
-    if (providers.aria) {
-      delete providers.aria;
-    }
+    if (providers.aria) delete providers.aria;
     const formattedModels = buildFormattedAriaModels();
     if (!providers.apiary) {
       providers.apiary = {
@@ -4984,24 +4980,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
       providers.apiary.baseUrl = 'https://apiary.local/v1';
       providers.apiary.enabled = true;
       const existing = Array.isArray(providers.apiary.models) ? providers.apiary.models : [];
-      const hasValidAria = existing.some((m) => {
-        const mid = typeof m === 'string' ? m : m?.id;
-        return mid === 'Aria';
-      });
+      const hasValidAria = existing.some((m) => (typeof m === 'string' ? m : m?.id) === 'Aria');
       if (!hasValidAria || typeof existing[0] === 'string') {
         providers.apiary.models = formattedModels;
       }
     }
 
-    if (typeof saveProviders === 'function') {
-      saveProviders();
-    }
-    if (typeof renderModelSelector === 'function') {
-      renderModelSelector();
-    }
-    if (typeof updateConnectedCount === 'function') {
-      updateConnectedCount();
-    }
+    if (typeof saveProviders === 'function') saveProviders();
+    if (typeof renderModelSelector === 'function') renderModelSelector();
+    if (typeof updateConnectedCount === 'function') updateConnectedCount();
   }
 
   if (typeof window.isProviderConfigured === 'function') {
@@ -5012,7 +4999,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  // 3. Progress banner helpers for one-time GGUF caching
   function updateAriaBanner(visible, text, pct = 0) {
     let banner = document.getElementById('ariaLocalBanner');
     if (!banner) {
@@ -5028,6 +5014,32 @@ promptInput?.addEventListener('input', updateSendButtonState);
     const fillEl = document.getElementById('ariaBannerFill');
     if (textEl) textEl.textContent = text;
     if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  }
+
+  async function importWllamaWithFallback() {
+    const sources = [
+      {
+        pkg: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/index.js',
+        cdn: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/wasm-from-cdn.js',
+      },
+      {
+        pkg: 'https://esm.sh/@wllama/wllama@3.8.1/esm/index.js',
+        cdn: 'https://esm.sh/@wllama/wllama@3.8.1/esm/wasm-from-cdn.js',
+      },
+    ];
+    let lastErr = null;
+    for (const src of sources) {
+      try {
+        const [{ Wllama }, wasmMod] = await Promise.all([
+          import(src.pkg),
+          import(src.cdn),
+        ]);
+        return { Wllama, WasmFromCDN: wasmMod.default };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw new Error(`Could not load @wllama/wllama@3.8.1 runtime (${lastErr?.message || 'network blocked'})`);
   }
 
   let wllamaInstance = null;
@@ -5049,9 +5061,8 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     loadingPromise = (async () => {
       try {
-        updateAriaBanner(true, `Initializing ${target.id} on CPU...`, 5);
-        const mod = await import('https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/+esm');
-        const WllamaClass = mod.Wllama;
+        updateAriaBanner(true, `Loading ${target.id} WASM runtime...`, 5);
+        const { Wllama, WasmFromCDN } = await importWllamaWithFallback();
 
         if (wllamaInstance) {
           try {
@@ -5061,22 +5072,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
           loadedModelId = null;
         }
 
-        const wasmConfig = {
-          default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm',
-        };
+        wllamaInstance = new Wllama(WasmFromCDN, {
+          parallelDownloads: 3,
+          allowOffline: true,
+        });
 
-        wllamaInstance = new WllamaClass(wasmConfig, { parallelDownloads: 3 });
-        if (typeof wllamaInstance.setCompat === 'function') {
-          wllamaInstance.setCompat({
-            wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.0.0/wasm/wllama.wasm',
-          });
-        }
-
-        await wllamaInstance.loadModelFromUrl(target.url, {
+        await wllamaInstance.loadModelFromHF(target.repo, target.file, {
           n_gpu_layers: 0, // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
           n_ctx: 2048,
           useCache: true,
-          allowOffline: true,
           progressCallback: ({ loaded, total }) => {
             if (total > 0) {
               const pct = Math.round((loaded / total) * 100);
@@ -5105,7 +5109,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return await loadingPromise;
   }
 
-  // 4. Intercept https://apiary.local/v1 requests (including "Scan Free LLMs")
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const url = typeof input === 'string' ? input : input?.url || '';
@@ -5180,4 +5183,112 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     return prevFetch(input, init);
   };
+})();
+
+// ============================================================================
+// PUTER.JS POPUP TOGGLE IN SETTINGS (Default: OFF to stop annoying popups)
+// ============================================================================
+(function installPuterPopupToggle() {
+  const PUTER_POPUP_KEY = 'apiary_puter_popups_enabled_v1';
+
+  // Default to false (OFF) so Puter stops popping up windows until toggled ON
+  if (localStorage.getItem(PUTER_POPUP_KEY) === null) {
+    localStorage.setItem(PUTER_POPUP_KEY, 'false');
+  }
+
+  function arePuterPopupsEnabled() {
+    return localStorage.getItem(PUTER_POPUP_KEY) === 'true';
+  }
+
+  // Intercept window.open so Puter.js SDK cannot open login/verification popups when OFF
+  const origWindowOpen = window.open.bind(window);
+  window.open = function (url, target, features) {
+    const urlStr = String(url || '');
+    if (!arePuterPopupsEnabled() && urlStr.includes('puter.com')) {
+      console.info('[Apiary] Blocked Puter.js popup (toggle in Settings -> Puter.js Popups):', urlStr);
+      return null;
+    }
+    return origWindowOpen(url, target, features);
+  };
+
+  // Also intercept https://puter.local/v1 calls when popups are OFF and user isn't signed in
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (url.startsWith('https://puter.local/v1') && !arePuterPopupsEnabled()) {
+      const signedIn = Boolean(window.puter?.auth?.isSignedIn?.());
+      if (url.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: 'gpt-4o-mini' },
+              { id: 'gpt-4o' },
+              { id: 'claude-sonnet-4' },
+              { id: 'gemini-2.5-flash' },
+              { id: 'deepseek-chat' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (!signedIn) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: 'Puter.js popups are turned OFF in Settings. Enable "Puter.js Popups" in Settings if you want to sign in to Puter.',
+            },
+          }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+    return prevFetch(input, init);
+  };
+
+  function injectPuterPopupSetting() {
+    const modalBody =
+      document.querySelector('#settingsModal .modal-body') ||
+      document.getElementById('workerProxyBox')?.parentElement ||
+      document.getElementById('providerBaseUrlInput')?.closest('div')?.parentElement;
+
+    if (!modalBody || document.getElementById('puterPopupToggleBox')) return;
+
+    const box = document.createElement('div');
+    box.id = 'puterPopupToggleBox';
+    box.className = 'worker-proxy-box';
+    box.innerHTML =
+      `<div class="worker-proxy-row">` +
+        `<div>` +
+          `<strong style="font-size:0.86rem;color:#a8c7fa;">Puter.js Login & Verification Popups</strong>` +
+          `<div style="font-size:0.74rem;color:var(--text-secondary);">Turn OFF to stop Puter.js from opening auth or phone-verification popup windows.</div>` +
+        `</div>` +
+        `<button type="button" id="togglePuterPopupsBtn" class="header-hive-pill" style="font-weight:600;"></button>` +
+      `</div>`;
+
+    const workerBox = document.getElementById('workerProxyBox');
+    if (workerBox && workerBox.nextSibling) {
+      modalBody.insertBefore(box, workerBox.nextSibling);
+    } else {
+      modalBody.insertBefore(box, modalBody.firstChild);
+    }
+
+    const btn = document.getElementById('togglePuterPopupsBtn');
+    function refreshLabel() {
+      const enabled = arePuterPopupsEnabled();
+      btn.textContent = enabled ? 'Puter Popups: ON' : 'Puter Popups: OFF';
+      btn.classList.toggle('active', enabled);
+    }
+    refreshLabel();
+
+    btn.addEventListener('click', () => {
+      const next = !arePuterPopupsEnabled();
+      localStorage.setItem(PUTER_POPUP_KEY, next ? 'true' : 'false');
+      refreshLabel();
+    });
+  }
+
+  injectPuterPopupSetting();
+  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    setTimeout(injectPuterPopupSetting, 20);
+  });
 })();
