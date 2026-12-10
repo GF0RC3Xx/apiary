@@ -4898,6 +4898,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
   };
 })();
 
+
 // ============================================================================
 // APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (@wllama/wllama)
 // ============================================================================
@@ -4905,39 +4906,70 @@ promptInput?.addEventListener('input', updateSendButtonState);
   const ARIA_MODELS = [
     {
       id: 'Aria',
-      label: 'Aria (Tiny • ~92 MB • Fastest CPU)',
+      name: 'Aria (Tiny • ~92 MB • Fastest CPU)',
+      price: 'Free (Local)',
+      free: true,
       url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
     },
     {
       id: 'Aria-Balanced',
-      label: 'Aria Balanced (~229 MB • Better Flow)',
+      name: 'Aria-Balanced (~229 MB • Better Flow)',
+      price: 'Free (Local)',
+      free: true,
       url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
     },
     {
       id: 'Aria-Creative',
-      label: 'Aria Creative (~398 MB • Smartest)',
+      name: 'Aria-Creative (~398 MB • Smartest)',
+      price: 'Free (Local)',
+      free: true,
       url: 'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
     },
   ];
 
-  // 1. Clean up old "aria" provider entry and register "Apiary" as the provider
+  // Match the exact model entry shape used by existing providers in Apiary
+  function buildFormattedAriaModels() {
+    let sampleEntry = null;
+    if (typeof providers === 'object' && providers) {
+      for (const p of Object.values(providers)) {
+        if (p && p.id !== 'apiary' && Array.isArray(p.models) && p.models.length > 0) {
+          sampleEntry = p.models[0];
+          break;
+        }
+      }
+    }
+    if (typeof sampleEntry === 'string') {
+      return ARIA_MODELS.map((m) => m.id);
+    }
+    return ARIA_MODELS.map((m) => ({
+      id: m.id,
+      name: m.name,
+      price: '$0/1M',
+      free: true,
+      isChat: true,
+    }));
+  }
+
+  // 1. Register Apiary preset with proper placeholder so it never says "undefined"
   if (typeof PROVIDER_PRESETS !== 'undefined') {
     delete PROVIDER_PRESETS.aria;
     PROVIDER_PRESETS.apiary = {
       id: 'apiary',
       name: 'Apiary',
       defaultUrl: 'https://apiary.local/v1',
+      placeholder: 'No API key needed — runs 100% locally on your CPU',
+      keyPlaceholder: 'No API key needed — runs 100% locally on your CPU',
       noKeyRequired: true,
-      defaultModels: ARIA_MODELS.map((m) => m.id),
+      defaultModels: buildFormattedAriaModels(),
     };
   }
 
+  // 2. Ensure providers.apiary exists AND always has Aria models populated
   if (typeof providers === 'object' && providers) {
-    let changed = false;
     if (providers.aria) {
       delete providers.aria;
-      changed = true;
     }
+    const formattedModels = buildFormattedAriaModels();
     if (!providers.apiary) {
       providers.apiary = {
         id: 'apiary',
@@ -4945,12 +4977,30 @@ promptInput?.addEventListener('input', updateSendButtonState);
         baseUrl: 'https://apiary.local/v1',
         apiKey: '',
         enabled: true,
-        models: ARIA_MODELS.map((m) => m.id),
+        models: formattedModels,
       };
-      changed = true;
+    } else {
+      providers.apiary.name = 'Apiary';
+      providers.apiary.baseUrl = 'https://apiary.local/v1';
+      providers.apiary.enabled = true;
+      const existing = Array.isArray(providers.apiary.models) ? providers.apiary.models : [];
+      const hasValidAria = existing.some((m) => {
+        const mid = typeof m === 'string' ? m : m?.id;
+        return mid === 'Aria';
+      });
+      if (!hasValidAria || typeof existing[0] === 'string') {
+        providers.apiary.models = formattedModels;
+      }
     }
-    if (changed && typeof saveProviders === 'function') {
+
+    if (typeof saveProviders === 'function') {
       saveProviders();
+    }
+    if (typeof renderModelSelector === 'function') {
+      renderModelSelector();
+    }
+    if (typeof updateConnectedCount === 'function') {
+      updateConnectedCount();
     }
   }
 
@@ -4962,7 +5012,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  // 2. Progress banner helpers for one-time GGUF caching
+  // 3. Progress banner helpers for one-time GGUF caching
   function updateAriaBanner(visible, text, pct = 0) {
     let banner = document.getElementById('ariaLocalBanner');
     if (!banner) {
@@ -5016,6 +5066,11 @@ promptInput?.addEventListener('input', updateSendButtonState);
         };
 
         wllamaInstance = new WllamaClass(wasmConfig, { parallelDownloads: 3 });
+        if (typeof wllamaInstance.setCompat === 'function') {
+          wllamaInstance.setCompat({
+            wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.0.0/wasm/wllama.wasm',
+          });
+        }
 
         await wllamaInstance.loadModelFromUrl(target.url, {
           n_gpu_layers: 0, // Strict CPU-only mode: protects 8GB RAM / Intel Iris Xe
@@ -5050,7 +5105,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return await loadingPromise;
   }
 
-  // 3. Intercept https://apiary.local/v1 requests
+  // 4. Intercept https://apiary.local/v1 requests (including "Scan Free LLMs")
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const url = typeof input === 'string' ? input : input?.url || '';
@@ -5058,11 +5113,16 @@ promptInput?.addEventListener('input', updateSendButtonState);
       return prevFetch(input, init);
     }
 
+    let requestedModelName = 'Aria';
     try {
       if (url.endsWith('/models')) {
         return new Response(
           JSON.stringify({
-            data: ARIA_MODELS.map((m) => ({ id: m.id, name: m.label })),
+            data: ARIA_MODELS.map((m) => ({
+              id: m.id,
+              name: m.name,
+              pricing: { prompt: '0', completion: '0' },
+            })),
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -5070,8 +5130,8 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
       if (url.endsWith('/chat/completions')) {
         const payload = init.body ? JSON.parse(init.body) : {};
-        const modelId = payload.model || 'Aria';
-        const engine = await getLoadedAriaEngine(modelId);
+        requestedModelName = payload.model || 'Aria';
+        const engine = await getLoadedAriaEngine(requestedModelName);
 
         const rawMessages = Array.isArray(payload.messages) ? payload.messages : [];
         const cleanMessages = rawMessages.map((m) => ({
@@ -5113,7 +5173,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     } catch (err) {
       const msg = err?.message || String(err);
       return new Response(
-        JSON.stringify({ error: { message: `Apiary (${payload?.model || 'Aria'}): ${msg}` } }),
+        JSON.stringify({ error: { message: `Apiary (${requestedModelName}): ${msg}` } }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
     }
