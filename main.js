@@ -5011,8 +5011,9 @@ promptInput?.addEventListener('input', updateSendButtonState);
 })();
 
 
+
 // ============================================================================
-// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (Direct Stream + Cache API)
+// APIARY BUILT-IN PROVIDER -> ARIA LOCAL CPU MODELS (CDN + Local GGUF Picker)
 // ============================================================================
 (function installApiaryBuiltInProvider() {
   const CACHE_NAME = 'apiary-aria-gguf-v1';
@@ -5020,25 +5021,31 @@ promptInput?.addEventListener('input', updateSendButtonState);
     {
       id: 'Aria',
       name: 'Aria (Tiny • ~92 MB • Fastest CPU)',
+      fileName: 'SmolLM2-135M-Instruct-Q4_K_M.gguf',
       urls: [
-        'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf?download=true',
-        'https://hf-mirror.com/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf?download=true',
+        'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+        'https://hf.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
       ],
     },
     {
       id: 'Aria-Balanced',
       name: 'Aria-Balanced (~229 MB • Better Flow)',
+      fileName: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
       urls: [
-        'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true',
-        'https://hf-mirror.com/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true',
+        'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+        'https://hf.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
       ],
     },
     {
       id: 'Aria-Creative',
       name: 'Aria-Creative (~398 MB • Smartest)',
+      fileName: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
       urls: [
-        'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf?download=true',
-        'https://hf-mirror.com/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf?download=true',
+        'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+        'https://hf.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+        'https://hf-mirror.com/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
       ],
     },
   ];
@@ -5114,22 +5121,68 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  function updateAriaBanner(visible, text, pct = 0) {
+  let activeTargetId = 'Aria';
+
+  function updateAriaBanner(visible, text, pct = 0, showFileBtn = false) {
     let banner = document.getElementById('ariaLocalBanner');
     if (!banner) {
       banner = document.createElement('div');
       banner.id = 'ariaLocalBanner';
       banner.innerHTML =
-        `<div id="ariaBannerText" style="font-weight:500;"></div>` +
+        `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">` +
+          `<div id="ariaBannerText" style="font-weight:500;"></div>` +
+          `<button type="button" id="ariaLoadLocalFileBtn" class="header-hive-pill" style="font-size:0.74rem;padding:4px 9px;white-space:nowrap;">Load .gguf File</button>` +
+        `</div>` +
         `<div class="aria-bar-track"><div id="ariaBannerFill" class="aria-bar-fill"></div></div>`;
       document.body.appendChild(banner);
+      document.getElementById('ariaLoadLocalFileBtn')?.addEventListener('click', () => {
+        window.pickLocalAriaGguf(activeTargetId);
+      });
     }
     banner.style.display = visible ? 'flex' : 'none';
     const textEl = document.getElementById('ariaBannerText');
     const fillEl = document.getElementById('ariaBannerFill');
+    const btnEl = document.getElementById('ariaLoadLocalFileBtn');
     if (textEl) textEl.textContent = text;
     if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    if (btnEl) btnEl.style.display = showFileBtn ? 'inline-flex' : 'none';
   }
+
+  // Allow user to load any .gguf file directly from disk and cache it for Aria
+  window.pickLocalAriaGguf = function (modelId = 'Aria') {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.gguf';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        updateAriaBanner(true, `Caching local file "${file.name}" for ${modelId}...`, 65, false);
+        const cacheKey = `https://apiary.local/models/${modelId}.gguf`;
+        if ('caches' in window) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(
+            cacheKey,
+            new Response(file, {
+              status: 200,
+              headers: { 'Content-Type': 'application/octet-stream' },
+            })
+          );
+        }
+        // Reset loaded instance so next message loads the newly cached file immediately
+        if (wllamaInstance) {
+          try { await wllamaInstance.exit(); } catch (_e) {}
+          wllamaInstance = null;
+          loadedModelId = null;
+        }
+        updateAriaBanner(true, `Saved "${file.name}" for ${modelId}! Send your message now.`, 100, false);
+        setTimeout(() => updateAriaBanner(false, '', 0, false), 3500);
+      } catch (err) {
+        updateAriaBanner(true, `Could not cache file: ${err?.message || err}`, 0, true);
+      }
+    };
+    input.click();
+  };
 
   let cachedRuntime = null;
   async function loadResilientWllamaRuntime() {
@@ -5156,7 +5209,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     const errors = [];
     for (const cdn of cdns) {
       try {
-        updateAriaBanner(true, `Connecting to ${cdn.name} for Aria CPU engine...`, 4);
+        updateAriaBanner(true, `Connecting to ${cdn.name} for Aria CPU engine...`, 4, false);
         const mod = await import(cdn.js);
         const Wllama = mod.Wllama || mod.default?.Wllama;
         if (!Wllama) throw new Error('Wllama class missing');
@@ -5182,17 +5235,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
     throw new Error(`[Stage 1: WASM Runtime Blocked] (${errors.join(' | ')})`);
   }
 
-  // Direct streaming downloader with Cache API persistence (bypasses wllama HEAD/Range issues)
   async function fetchModelBlobWithCache(target) {
     const cacheKey = `https://apiary.local/models/${target.id}.gguf`;
 
-    // 1. Check Cache Storage first for instant offline loads
     if ('caches' in window) {
       try {
         const cache = await caches.open(CACHE_NAME);
         const cachedResp = await cache.match(cacheKey);
         if (cachedResp) {
-          updateAriaBanner(true, `Loading ${target.id} from offline browser cache...`, 92);
+          updateAriaBanner(true, `Loading ${target.id} from offline browser cache...`, 92, false);
           const blob = await cachedResp.blob();
           if (blob && blob.size > 1024 * 1024) {
             return blob;
@@ -5201,13 +5252,14 @@ promptInput?.addEventListener('input', updateSendButtonState);
       } catch (_cacheErr) {}
     }
 
-    // 2. Stream directly from Hugging Face, then HF Mirror
     const errors = [];
+    const labels = ['Hugging Face', 'HF Short CDN', 'HF Mirror'];
+
     for (let i = 0; i < target.urls.length; i++) {
       const url = target.urls[i];
-      const label = i === 0 ? 'Hugging Face' : 'HF Mirror';
+      const label = labels[i] || `Mirror ${i + 1}`;
       try {
-        updateAriaBanner(true, `Connecting to ${label} for ${target.id}...`, 6);
+        updateAriaBanner(true, `Connecting to ${label} for ${target.id}...`, 6, true);
         const resp = await fetch(url, {
           method: 'GET',
           mode: 'cors',
@@ -5221,8 +5273,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
         const total = Number(resp.headers.get('content-length') || 0);
         if (!resp.body) {
-          const blob = await resp.blob();
-          return blob;
+          return await resp.blob();
         }
 
         const reader = resp.body.getReader();
@@ -5242,17 +5293,17 @@ promptInput?.addEventListener('input', updateSendButtonState);
             updateAriaBanner(
               true,
               `Caching ${target.id} (${mbLoaded} / ${mbTotal} MB • ${pct}%) — offline forever after this!`,
-              pct
+              pct,
+              false
             );
           } else {
             const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
-            updateAriaBanner(true, `Downloading ${target.id} (${mbLoaded} MB)...`, 50);
+            updateAriaBanner(true, `Downloading ${target.id} (${mbLoaded} MB)...`, 50, false);
           }
         }
 
         const blob = new Blob(chunks, { type: 'application/octet-stream' });
 
-        // Persist in Cache API so future reloads work offline in <1s
         if ('caches' in window && blob.size > 1024 * 1024) {
           try {
             const cache = await caches.open(CACHE_NAME);
@@ -5263,9 +5314,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
                 headers: { 'Content-Type': 'application/octet-stream' },
               })
             );
-          } catch (_quotaErr) {
-            // Safe to ignore if disk cache quota is tight; blob is already in RAM
-          }
+          } catch (_quotaErr) {}
         }
 
         return blob;
@@ -5274,7 +5323,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
       }
     }
 
-    throw new Error(`[Stage 2: Model Download Failed] Could not fetch ${target.id} GGUF (${errors.join(' | ')})`);
+    updateAriaBanner(
+      true,
+      `Network blocked Hugging Face for ${target.id}. Click "Load .gguf File" to select ${target.fileName} from your PC →`,
+      0,
+      true
+    );
+    throw new Error(
+      `[Stage 2: Network/DNS Blocked Hugging Face] Your Wi-Fi or browser blocked direct downloads (${errors.join(' | ')}). Download ${target.fileName} and click "Load .gguf File" in the bottom bar to load it from your PC.`
+    );
   }
 
   let wllamaInstance = null;
@@ -5285,6 +5342,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     const target =
       ARIA_MODELS.find((m) => m.id.toLowerCase() === String(requestedId || '').toLowerCase()) ||
       ARIA_MODELS[0];
+    activeTargetId = target.id;
 
     if (wllamaInstance && loadedModelId === target.id && wllamaInstance.isModelLoaded()) {
       return wllamaInstance;
@@ -5309,22 +5367,24 @@ promptInput?.addEventListener('input', updateSendButtonState);
           loadedModelId = null;
         }
 
-        updateAriaBanner(true, `Initializing ${target.id} neural weights on CPU...`, 97);
+        updateAriaBanner(true, `Initializing ${target.id} neural weights on CPU...`, 97, false);
 
         const safeThreads = Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 2), 4);
         wllamaInstance = new Wllama(assets, { allowOffline: true });
 
         await wllamaInstance.loadModel([modelBlob], {
-          n_gpu_layers: 0,      // Strict CPU-only: prevents Intel Iris Xe VRAM crashes
-          n_ctx: 1024,          // Light KV-cache for 8GB Windows laptops
+          n_gpu_layers: 0,
+          n_ctx: 1024,
           n_threads: safeThreads,
         });
 
         loadedModelId = target.id;
-        updateAriaBanner(false, '', 100);
+        updateAriaBanner(false, '', 100, false);
         return wllamaInstance;
       } catch (err) {
-        updateAriaBanner(false, '', 0);
+        if (!String(err?.message || '').includes('Load .gguf File')) {
+          updateAriaBanner(false, '', 0, false);
+        }
         throw err;
       } finally {
         loadingPromise = null;
