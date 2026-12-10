@@ -5455,34 +5455,35 @@ promptInput?.addEventListener('input', updateSendButtonState);
         }
 
         const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
-        const maxTokens = Math.min(payload.max_tokens || 320, 480);
+        const maxTokens = Math.min(payload.max_tokens || 160, 180);
         const sampling = {
           temp,
           top_p: 0.92,
           penalty_repeat: 1.15,
         };
 
-        let result;
-        try {
-          result = await engine.createChatCompletion(cleanMessages, {
-            nPredict: maxTokens,
-            sampling,
-          });
-        } catch (_templateErr) {
-          const prompt = formatChatMLFallback(cleanMessages);
-          result = await engine.createCompletion(prompt, {
-            nPredict: maxTokens,
-            sampling,
-            stopTokens: ['<|im_end|>', '<|endoftext|>'],
-          });
-        }
+                const prompt = formatChatMLFallback(cleanMessages);
+        updateAriaBanner(true, `${requestedModelName} is thinking on CPU...`, 99, false);
+        const result = await engine.createCompletion(prompt, {
+          nPredict: maxTokens,
+          sampling,
+          stopTokens: ['<|im_end|>', '<|endoftext|>'],
+        });
+        updateAriaBanner(false, '', 100, false);
 
-        const replyText =
+        console.log('[Apiary Aria raw output]:', result);
+        const rawText =
           typeof result === 'string'
             ? result
-            : result?.choices?.[0]?.message?.content ||
+            : result?.text ||
+              result?.choices?.[0]?.message?.content ||
+              result?.choices?.[0]?.delta?.content ||
               result?.content ||
-              'Hmm, my thoughts came up blank—try asking that again!';
+              '';
+        const replyText = String(rawText)
+          .replace(/<\|im_end\|>/g, '')
+          .replace(/<\|endoftext\|>/g, '')
+          .trim() || 'Hey! I am awake on your CPU—what is on your mind?';
 
         return new Response(
           JSON.stringify({
