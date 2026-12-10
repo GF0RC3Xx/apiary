@@ -4857,24 +4857,145 @@ promptInput?.addEventListener('input', updateSendButtonState);
         });
       }
 
-      if (url.endsWith('/chat/completions')) {
+            if (url.endsWith('/chat/completions')) {
         const payload = init.body ? JSON.parse(init.body) : {};
-        const messages = Array.isArray(payload.messages) ? payload.messages : [];
-        const modelToUse = payload.model || 'gpt-4o-mini';
+        requestedModelName = payload.model || 'Aria';
+        const engine = await getLoadedAriaEngine(requestedModelName);
 
-        const resp = await window.puter.ai.chat(messages, { model: modelToUse });
+        const rawMessages = Array.isArray(payload.messages) ? payload.messages : [];
+        // Keep only the last 4 turns so single-thread CPU prompt prefill finishes in ~1 second
+        const recentTurns = rawMessages
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .slice(-4)
+          .map((m) => ({
+            role: m.role,
+            content: (Array.isArray(m.content)
+              ? m.content.map((p) => p.text || '').join('\n')
+              : String(m.content || '')
+            ).slice(0, 600),
+          }));
 
-        let text = '';
-        if (typeof resp === 'string') {
-          text = resp;
-        } else if (Array.isArray(resp?.message?.content)) {
-          text = resp.message.content.map((c) => c.text || '').join('');
-        } else {
-          text = resp?.message?.content || resp?.text || JSON.stringify(resp);
+        const cleanMessages = [
+          {
+            role: 'system',
+            content:
+              'You are Aria, a witty, warm, and imaginative AI friend running locally inside Apiary. Keep replies concise, playful, and natural.',
+          },
+          ...recentTurns,
+        ];
+
+        const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
+        const maxTokens = Math.min(payload.max_tokens || 96, 120);
+        const sampling = {
+          temp,
+          top_p: 0.92,
+          penalty_repeat: 1.15,
+        };
+
+        const prompt = formatChatMLFallback(cleanMessages);
+        const wantsStream = payload.stream !== false;
+
+        if (wantsStream) {
+          const encoder = new TextEncoder();
+          let sentLength = 0;
+
+          const sseStream = new ReadableStream({
+            async start(controller) {
+              const sendChunk = (text) => {
+                if (!text) return;
+                const packet = JSON.stringify({
+                  id: 'aria-local-' + Date.now(),
+                  object: 'chat.completion.chunk',
+                  choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+                });
+                controller.enqueue(encoder.encode(`data: ${packet}\n\n`));
+              };
+
+              try {
+                updateAriaBanner(true, `${requestedModelName} is typing...`, 99, false);
+                const result = await engine.createCompletion(prompt, {
+                  nPredict: maxTokens,
+                  sampling,
+                  stopTokens: ['<|im_end|>', '<|endoftext|>'],
+                  onNewToken: (_token, _piece, currentText) => {
+                    const cleanSoFar = String(currentText || '')
+                      .replace(/<\|im_end\|>/g, '')
+                      .replace(/<\|endoftext\|>/g, '');
+                    if (cleanSoFar.length > sentLength) {
+                      const delta = cleanSoFar.slice(sentLength);
+                      sentLength = cleanSoFar.length;
+                      sendChunk(delta);
+                    }
+                  },
+                });
+
+                const finalRaw =
+                  typeof result === 'string'
+                    ? result
+                    : result?.text || result?.content || '';
+                const finalClean = String(finalRaw)
+                  .replace(/<\|im_end\|>/g, '')
+                  .replace(/<\|endoftext\|>/g, '');
+
+                if (finalClean.length > sentLength) {
+                  sendChunk(finalClean.slice(sentLength));
+                } else if (sentLength === 0) {
+                  sendChunk('Hey! I am right here on your CPU—what is on your mind?');
+                }
+
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({
+                      choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+                    })}\n\ndata: [DONE]\n\n`
+                  )
+                );
+              } catch (streamErr) {
+                sendChunk(`\n[Aria error: ${streamErr?.message || streamErr}]`);
+                controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              } finally {
+                updateAriaBanner(false, '', 100, false);
+                controller.close();
+              }
+            },
+          });
+
+          return new Response(sseStream, {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/event-stream; charset=utf-8',
+              'Cache-Control': 'no-cache',
+            },
+          });
         }
 
+        // Non-streaming fallback
+        updateAriaBanner(true, `${requestedModelName} is thinking on CPU...`, 99, false);
+        const result = await engine.createCompletion(prompt, {
+          nPredict: maxTokens,
+          sampling,
+          stopTokens: ['<|im_end|>', '<|endoftext|>'],
+        });
+        updateAriaBanner(false, '', 100, false);
+
+        const rawText =
+          typeof result === 'string'
+            ? result
+            : result?.text ||
+              result?.choices?.[0]?.message?.content ||
+              result?.choices?.[0]?.delta?.content ||
+              result?.content ||
+              '';
+        const replyText =
+          String(rawText)
+            .replace(/<\|im_end\|>/g, '')
+            .replace(/<\|endoftext\|>/g, '')
+            .trim() || 'Hey! I am awake on your CPU—what is on your mind?';
+
         return new Response(
-          JSON.stringify({ choices: [{ message: { role: 'assistant', content: text } }] }),
+          JSON.stringify({
+            choices: [{ message: { role: 'assistant', content: replyText } }],
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
@@ -5432,37 +5553,119 @@ promptInput?.addEventListener('input', updateSendButtonState);
         );
       }
 
-      if (url.endsWith('/chat/completions')) {
+            if (url.endsWith('/chat/completions')) {
         const payload = init.body ? JSON.parse(init.body) : {};
         requestedModelName = payload.model || 'Aria';
         const engine = await getLoadedAriaEngine(requestedModelName);
 
         const rawMessages = Array.isArray(payload.messages) ? payload.messages : [];
-        const cleanMessages = rawMessages.map((m) => ({
-          role: m.role,
-          content: Array.isArray(m.content)
-            ? m.content.map((p) => p.text || '').join('\n')
-            : String(m.content || ''),
-        }));
+        // Keep only the last 4 turns so single-thread CPU prompt prefill finishes in ~1 second
+        const recentTurns = rawMessages
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .slice(-4)
+          .map((m) => ({
+            role: m.role,
+            content: (Array.isArray(m.content)
+              ? m.content.map((p) => p.text || '').join('\n')
+              : String(m.content || '')
+            ).slice(0, 600),
+          }));
 
-        const hasSystem = cleanMessages.some((m) => m.role === 'system');
-        if (!hasSystem) {
-          cleanMessages.unshift({
+        const cleanMessages = [
+          {
             role: 'system',
             content:
-              'You are Aria, a warm, witty, and imaginative conversational companion built into Apiary. Speak naturally like a thoughtful friend—never stiff, robotic, or overly formal.',
-          });
-        }
+              'You are Aria, a witty, warm, and imaginative AI friend running locally inside Apiary. Keep replies concise, playful, and natural.',
+          },
+          ...recentTurns,
+        ];
 
         const temp = typeof payload.temperature === 'number' ? Math.max(payload.temperature, 0.85) : 0.9;
-        const maxTokens = Math.min(payload.max_tokens || 160, 180);
+        const maxTokens = Math.min(payload.max_tokens || 96, 120);
         const sampling = {
           temp,
           top_p: 0.92,
           penalty_repeat: 1.15,
         };
 
-                const prompt = formatChatMLFallback(cleanMessages);
+        const prompt = formatChatMLFallback(cleanMessages);
+        const wantsStream = payload.stream !== false;
+
+        if (wantsStream) {
+          const encoder = new TextEncoder();
+          let sentLength = 0;
+
+          const sseStream = new ReadableStream({
+            async start(controller) {
+              const sendChunk = (text) => {
+                if (!text) return;
+                const packet = JSON.stringify({
+                  id: 'aria-local-' + Date.now(),
+                  object: 'chat.completion.chunk',
+                  choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+                });
+                controller.enqueue(encoder.encode(`data: ${packet}\n\n`));
+              };
+
+              try {
+                updateAriaBanner(true, `${requestedModelName} is typing...`, 99, false);
+                const result = await engine.createCompletion(prompt, {
+                  nPredict: maxTokens,
+                  sampling,
+                  stopTokens: ['<|im_end|>', '<|endoftext|>'],
+                  onNewToken: (_token, _piece, currentText) => {
+                    const cleanSoFar = String(currentText || '')
+                      .replace(/<\|im_end\|>/g, '')
+                      .replace(/<\|endoftext\|>/g, '');
+                    if (cleanSoFar.length > sentLength) {
+                      const delta = cleanSoFar.slice(sentLength);
+                      sentLength = cleanSoFar.length;
+                      sendChunk(delta);
+                    }
+                  },
+                });
+
+                const finalRaw =
+                  typeof result === 'string'
+                    ? result
+                    : result?.text || result?.content || '';
+                const finalClean = String(finalRaw)
+                  .replace(/<\|im_end\|>/g, '')
+                  .replace(/<\|endoftext\|>/g, '');
+
+                if (finalClean.length > sentLength) {
+                  sendChunk(finalClean.slice(sentLength));
+                } else if (sentLength === 0) {
+                  sendChunk('Hey! I am right here on your CPU—what is on your mind?');
+                }
+
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({
+                      choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+                    })}\n\ndata: [DONE]\n\n`
+                  )
+                );
+              } catch (streamErr) {
+                sendChunk(`\n[Aria error: ${streamErr?.message || streamErr}]`);
+                controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              } finally {
+                updateAriaBanner(false, '', 100, false);
+                controller.close();
+              }
+            },
+          });
+
+          return new Response(sseStream, {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/event-stream; charset=utf-8',
+              'Cache-Control': 'no-cache',
+            },
+          });
+        }
+
+        // Non-streaming fallback
         updateAriaBanner(true, `${requestedModelName} is thinking on CPU...`, 99, false);
         const result = await engine.createCompletion(prompt, {
           nPredict: maxTokens,
@@ -5471,7 +5674,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
         });
         updateAriaBanner(false, '', 100, false);
 
-        console.log('[Apiary Aria raw output]:', result);
         const rawText =
           typeof result === 'string'
             ? result
@@ -5480,14 +5682,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
               result?.choices?.[0]?.delta?.content ||
               result?.content ||
               '';
-        const replyText = String(rawText)
-          .replace(/<\|im_end\|>/g, '')
-          .replace(/<\|endoftext\|>/g, '')
-          .trim() || 'Hey! I am awake on your CPU—what is on your mind?';
+        const replyText =
+          String(rawText)
+            .replace(/<\|im_end\|>/g, '')
+            .replace(/<\|endoftext\|>/g, '')
+            .trim() || 'Hey! I am awake on your CPU—what is on your mind?';
 
         return new Response(
           JSON.stringify({
-            choices: [{ message: { role: 'assistant', content: replyText.trim() } }],
+            choices: [{ message: { role: 'assistant', content: replyText } }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
