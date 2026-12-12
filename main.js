@@ -6268,67 +6268,214 @@ promptInput?.addEventListener('input', updateSendButtonState);
   obs.observe(document.body, { childList: true, subtree: true });
   scrubMarkers();
 })();
+
 // ============================================================================
 // VISION AUTO-ROUTER & URL-ENCODED MULTIMODAL PAYLOAD BRIDGE
 // ============================================================================
 (function installVisionAutoRouterAndBridge() {
-  function renderGalleryInUserBubble(bubbleEl, images) {
-    if (!bubbleEl || !Array.isArray(images) || images.length === 0) return;
-    if (bubbleEl.querySelector('.user-msg-attachments')) return;
-    const gallery = document.createElement('div');
-    gallery.className = 'user-msg-attachments';
-    gallery.style.display = 'flex';
-    gallery.style.flexWrap = 'wrap';
-    gallery.style.gap = '8px';
-    gallery.style.marginBottom = '8px';
-    images.forEach((img) => {
-      const src = img?.dataUrl || img;
-      if (!src) return;
-      const imgEl = document.createElement('img');
-      imgEl.src = src;
-      imgEl.alt = img?.name || 'Attached image';
-      imgEl.style.maxWidth = '220px';
-      imgEl.style.maxHeight = '220px';
-      imgEl.style.objectFit = 'cover';
-      imgEl.style.borderRadius = '10px';
-      imgEl.style.border = '1px solid rgba(255,255,255,0.12)';
-      gallery.appendChild(imgEl);
-    });
-    bubbleEl.insertBefore(gallery, bubbleEl.firstChild);
-  }
+  // Shared global queue so ES module boundaries never lose attached images
+  window.__apiaryPendingImages = window.__apiaryPendingImages || [];
 
-  // Hook appendMessageDOM so user turns immediately render attached thumbnails
-  if (typeof window.appendMessageDOM === 'function' && !window.__visionAppendWrapped) {
-    window.__visionAppendWrapped = true;
-    const origAppend = window.appendMessageDOM;
-    window.appendMessageDOM = function (role, content, ...rest) {
-      const rowObj = origAppend.call(this, role, content, ...rest);
-      if (role === 'user' && rowObj?.contentEl) {
-        const currentChat = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
-        const lastUserMsg = currentChat?.messages?.slice().reverse().find((m) => m.role === 'user');
-        const imgs =
-          (Array.isArray(lastUserMsg?.images) && lastUserMsg.images.length > 0 && lastUserMsg.images) ||
-          (Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0 && pendingVisionAttachments) ||
-          [];
-        if (imgs.length > 0) {
-          renderGalleryInUserBubble(rowObj.contentEl, imgs);
-        }
+  // 1. Ensure preview strip & user bubble attachment thumbnails always have crisp styling
+  if (!document.getElementById('apiary-vision-gallery-style')) {
+    const st = document.createElement('style');
+    st.id = 'apiary-vision-gallery-style';
+    st.textContent = `
+      #visionPreviewStrip:not(.hidden) {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px 4px 10px;
       }
-      return rowObj;
-    };
+      .vision-thumb-card {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 4px 8px 4px 4px;
+        max-width: 220px;
+      }
+      .vision-thumb-card img {
+        width: 44px;
+        height: 44px;
+        object-fit: cover;
+        border-radius: 7px;
+        display: block;
+      }
+      .vision-thumb-meta {
+        font-size: 11.5px;
+        color: #e4e4e7;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 120px;
+      }
+      .vision-thumb-remove {
+        background: rgba(0, 0, 0, 0.55);
+        color: #f4f4f5;
+        border: none;
+        border-radius: 50%;
+        width: 18px;
+        height: 18px;
+        font-size: 11px;
+        cursor: pointer;
+        line-height: 1;
+      }
+      .user-msg-attachments {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .user-msg-attachments img {
+        max-width: 220px;
+        max-height: 220px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: block;
+      }
+      .vision-routed-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 8px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        background: rgba(56, 189, 248, 0.14);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.28);
+      }
+    `;
+    document.head.appendChild(st);
   }
 
-  // Ensure attachImageBtn always clicks the live #visionFileInput element
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('#attachImageBtn');
-    if (!btn) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const liveInput = document.getElementById('visionFileInput');
-    if (liveInput) liveInput.click();
+  function syncPendingQueues(newItems = []) {
+    const merged = [];
+    const seen = new Set();
+    const sources = [
+      ...(Array.isArray(window.__apiaryPendingImages) ? window.__apiaryPendingImages : []),
+      ...(Array.isArray(pendingVisionAttachments) ? pendingVisionAttachments : []),
+      ...newItems,
+    ];
+    for (const item of sources) {
+      if (item?.dataUrl && !seen.has(item.dataUrl)) {
+        seen.add(item.dataUrl);
+        merged.push({ name: item.name || 'image.png', dataUrl: item.dataUrl });
+      }
+    }
+    window.__apiaryPendingImages = merged;
+    if (Array.isArray(pendingVisionAttachments)) {
+      pendingVisionAttachments.length = 0;
+      pendingVisionAttachments.push(...merged);
+    }
+    return merged;
+  }
+
+  function clearPendingQueues() {
+    window.__apiaryPendingImages = [];
+    if (Array.isArray(pendingVisionAttachments)) {
+      pendingVisionAttachments.length = 0;
+    }
+    if (typeof renderAllAttachmentsStrip === 'function') {
+      renderAllAttachmentsStrip();
+    } else if (typeof renderVisionPreviewStrip === 'function') {
+      renderVisionPreviewStrip();
+    }
+  }
+
+  // Mirror any image file selection/paste/drop into window.__apiaryPendingImages immediately
+  async function mirrorImageFiles(fileList) {
+    const imgFiles = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+    if (imgFiles.length === 0) return;
+    const added = [];
+    for (const f of imgFiles.slice(0, 4)) {
+      try {
+        const dataUrl =
+          typeof compressImageFileToDataUrl === 'function'
+            ? await compressImageFileToDataUrl(f)
+            : await new Promise((res, rej) => {
+                const r = new FileReader();
+                r.onload = () => res(r.result);
+                r.onerror = rej;
+                r.readAsDataURL(f);
+              });
+        added.push({ name: f.name || 'image.png', dataUrl });
+      } catch (_e) {}
+    }
+    if (added.length > 0) {
+      syncPendingQueues(added);
+      if (typeof renderAllAttachmentsStrip === 'function') {
+        renderAllAttachmentsStrip();
+      } else if (typeof renderVisionPreviewStrip === 'function') {
+        renderVisionPreviewStrip();
+      }
+    }
+  }
+
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'visionFileInput' && e.target.files?.length) {
+      mirrorImageFiles(e.target.files);
+    }
   }, true);
 
-  // Strict vision capability check (excludes text-only qwen4-max, deepseek, aria, and image-gen models)
+  document.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files = [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length > 0) mirrorImageFiles(files);
+  }, true);
+
+  document.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.files?.length) {
+      mirrorImageFiles(e.dataTransfer.files);
+    }
+  }, true);
+
+  // 2. Render image thumbnails inside user bubbles automatically whenever user messages appear
+  function injectThumbnailsIntoUserBubbles() {
+    const currentChat = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
+    const userMsgs = currentChat && Array.isArray(currentChat.messages)
+      ? currentChat.messages.filter((m) => m.role === 'user')
+      : [];
+    const userBubbles = document.querySelectorAll('.message-row.user .message-content');
+
+    userBubbles.forEach((bubble, idx) => {
+      if (bubble.querySelector('.user-msg-attachments')) return;
+      const msgData = userMsgs[idx];
+      const imgs = Array.isArray(msgData?.images) ? msgData.images : [];
+      if (imgs.length === 0) return;
+
+      const gallery = document.createElement('div');
+      gallery.className = 'user-msg-attachments';
+      imgs.forEach((img) => {
+        const src = img?.dataUrl || img;
+        if (!src) return;
+        const imgEl = document.createElement('img');
+        imgEl.src = src;
+        imgEl.alt = img?.name || 'Attached image';
+        gallery.appendChild(imgEl);
+      });
+      bubble.insertBefore(gallery, bubble.firstChild);
+    });
+  }
+
+  const domObserver = new MutationObserver(() => injectThumbnailsIntoUserBubbles());
+  domObserver.observe(document.body, { childList: true, subtree: true });
+
+  // 3. Strict vision model detection & auto-router
   function isVisionCapableModel(modelId) {
     const id = String(modelId || '').toLowerCase();
     if (!id) return false;
@@ -6428,6 +6575,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return parts;
   }
 
+  // 4. Intercept outgoing chat completions to attach image_url parts & auto-route to a vision model
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const rawUrl = typeof input === 'string' ? input : input?.url || '';
@@ -6444,7 +6592,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
     if (isChatCompletions && init && typeof init.body === 'string') {
       try {
         const parsed = JSON.parse(init.body);
-        const hasPendingImages = Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0;
+        const queuedImages = syncPendingQueues();
         const activeChatObj = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
         const savedUserImgs =
           activeChatObj && Array.isArray(activeChatObj.messages)
@@ -6456,7 +6604,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
           (Array.isArray(parsed.messages) &&
             parsed.messages.some((m) => typeof m.content === 'string' && m.content.includes('[USER_IMAGE:')));
 
-        if ((hasPendingImages || hasHistoryImages) && Array.isArray(parsed.messages)) {
+        if ((queuedImages.length > 0 || hasHistoryImages) && Array.isArray(parsed.messages)) {
           const lastUserPos = parsed.messages.map((m) => m.role).lastIndexOf('user');
           let userTurnIdx = 0;
 
@@ -6464,15 +6612,34 @@ promptInput?.addEventListener('input', updateSendButtonState);
             if (parsed.messages[i].role === 'user') {
               const turnSavedImgs = savedUserImgs[userTurnIdx] || [];
               const extraImgs =
-                i === lastUserPos && hasPendingImages
-                  ? [...turnSavedImgs, ...pendingVisionAttachments]
+                i === lastUserPos && queuedImages.length > 0
+                  ? [...turnSavedImgs, ...queuedImages]
                   : turnSavedImgs;
               parsed.messages[i].content = buildMultimodalContent(parsed.messages[i].content, extraImgs);
               userTurnIdx++;
             }
           }
 
-          // Auto-route to a true multimodal vision model if current model is text-only (e.g. qwen4-max or Aria)
+          // Persist images onto the active chat user message & render thumbnail immediately
+          if (queuedImages.length > 0 && activeChatObj && Array.isArray(activeChatObj.messages)) {
+            for (let j = activeChatObj.messages.length - 1; j >= 0; j--) {
+              if (activeChatObj.messages[j].role === 'user') {
+                activeChatObj.messages[j].images = queuedImages.map((a) => ({
+                  name: a.name || 'image.png',
+                  dataUrl: a.dataUrl,
+                }));
+                activeChatObj.messages[j].content = String(activeChatObj.messages[j].content || '')
+                  .replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '')
+                  .trim();
+                if (typeof saveChats === 'function') saveChats();
+                break;
+              }
+            }
+            injectThumbnailsIntoUserBubbles();
+          }
+
+          // Auto-route to a vision model when the active model is text-only (e.g. qwen4-max or Aria)
+          let routedModelId = parsed.model;
           if (!isVisionCapableModel(parsed.model)) {
             const currentObj = typeof getSelectedModelObj === 'function' ? getSelectedModelObj() : null;
             const visionTarget = pickBestVisionModel(currentObj);
@@ -6484,56 +6651,28 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
               if (targetBase) {
                 parsed.model = visionTarget.id;
-                const newEndpoint = `${targetBase}/chat/completions`;
+                routedModelId = visionTarget.id;
+                input = `${targetBase}/chat/completions`;
                 const newHeaders = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
                 if (targetProv.apiKey?.trim()) {
                   newHeaders.set('Authorization', `Bearer ${targetProv.apiKey.trim()}`);
                 }
-                input = newEndpoint;
                 init = Object.assign({}, init, { headers: newHeaders });
-
-                // Update assistant meta badge so the UI shows which vision model answered
-                const metaEls = document.querySelectorAll('.message-row.assistant .message-meta');
-                const lastMeta = metaEls[metaEls.length - 1];
-                if (lastMeta) {
-                  lastMeta.textContent = `${targetProv.name || visionTarget.providerId} • ${visionTarget.id} (Vision)`;
-                }
               }
             }
           }
 
-          // Ensure latest user message persists .images and renders thumbnail in DOM
-          if (hasPendingImages && activeChatObj && Array.isArray(activeChatObj.messages)) {
-            for (let j = activeChatObj.messages.length - 1; j >= 0; j--) {
-              if (activeChatObj.messages[j].role === 'user') {
-                if (!Array.isArray(activeChatObj.messages[j].images) || activeChatObj.messages[j].images.length === 0) {
-                  activeChatObj.messages[j].images = pendingVisionAttachments.map((a) => ({
-                    name: a.name || 'image.png',
-                    dataUrl: a.dataUrl,
-                  }));
-                }
-                activeChatObj.messages[j].content = String(activeChatObj.messages[j].content || '')
-                  .replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '')
-                  .trim();
-                if (typeof saveChats === 'function') saveChats();
-
-                const userBubbles = document.querySelectorAll('.message-row.user .message-content');
-                const lastBubble = userBubbles[userBubbles.length - 1];
-                if (lastBubble) {
-                  renderGalleryInUserBubble(lastBubble, activeChatObj.messages[j].images);
-                }
-                break;
-              }
-            }
-
-            pendingVisionAttachments = [];
-            if (typeof renderAllAttachmentsStrip === 'function') {
-              renderAllAttachmentsStrip();
-            } else if (typeof renderVisionPreviewStrip === 'function') {
-              renderVisionPreviewStrip();
-            }
+          // Add a visible Vision badge to the assistant header so you can confirm image + vision model routing
+          const metaEls = document.querySelectorAll('.message-row.assistant .message-meta');
+          const lastMeta = metaEls[metaEls.length - 1];
+          if (lastMeta && !lastMeta.querySelector('.vision-routed-pill')) {
+            const pill = document.createElement('span');
+            pill.className = 'vision-routed-pill';
+            pill.textContent = `👁️ Vision • ${routedModelId}`;
+            lastMeta.appendChild(pill);
           }
 
+          clearPendingQueues();
           init = Object.assign({}, init, { body: JSON.stringify(parsed) });
         }
       } catch (err) {
