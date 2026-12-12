@@ -5943,27 +5943,30 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return response;
   };
 })();
+
 // ============================================================================
 // UNDER THE HOOD (<think>...</think> EXPANDABLE REASONING DRAWER)
 // ============================================================================
 (function installUnderTheHood() {
-  // 1. Inject sleek dark-UI styles matching Apiary
   if (!document.getElementById('apiary-under-the-hood-style')) {
     const style = document.createElement('style');
     style.id = 'apiary-under-the-hood-style';
     style.textContent = `
       .uth-wrapper {
-        margin: 4px 0 10px 0;
+        display: block;
+        margin: 6px 0 10px 0;
         border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
         overflow: hidden;
-        max-width: 100%;
+        position: relative;
+        z-index: 2;
+        pointer-events: auto;
       }
       .uth-toggle {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
         width: 100%;
         padding: 7px 12px;
         border: none;
@@ -5974,17 +5977,17 @@ promptInput?.addEventListener('input', updateSendButtonState);
         font-weight: 500;
         cursor: pointer;
         text-align: left;
-        transition: background 0.15s ease, color 0.15s ease;
+        user-select: none;
+        pointer-events: auto;
       }
       .uth-toggle:hover {
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(255, 255, 255, 0.06);
         color: #f4f4f5;
       }
       .uth-chevron {
         display: inline-block;
         font-size: 10px;
-        transition: transform 0.2s ease;
-        opacity: 0.8;
+        transition: transform 0.18s ease;
       }
       .uth-wrapper.uth-open .uth-chevron {
         transform: rotate(90deg);
@@ -6013,9 +6016,9 @@ promptInput?.addEventListener('input', updateSendButtonState);
         line-height: 1.55;
         white-space: pre-wrap;
         word-break: break-word;
-        max-height: 320px;
+        max-height: 300px;
         overflow-y: auto;
-        background: rgba(0, 0, 0, 0.22);
+        background: rgba(0, 0, 0, 0.25);
       }
       .uth-wrapper.uth-open .uth-body {
         display: block;
@@ -6024,7 +6027,22 @@ promptInput?.addEventListener('input', updateSendButtonState);
     document.head.appendChild(style);
   }
 
-  // 2. Normalize API reasoning_content fields into <think>...</think> tags if a model sends separate reasoning deltas
+  // Global delegated click handler so toggle ALWAYS works even after DOM updates
+  if (!window.__uthClickBound) {
+    window.__uthClickBound = true;
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.uth-toggle');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const wrapper = btn.closest('.uth-wrapper');
+      if (!wrapper) return;
+      const isOpen = wrapper.classList.toggle('uth-open');
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }, true);
+  }
+
+  // Normalize reasoning_content SSE deltas into <think>...</think> tags
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
     const response = await prevFetch(input, init);
@@ -6061,11 +6079,9 @@ promptInput?.addEventListener('input', updateSendButtonState);
               controller.enqueue(encoder.encode(line + '\n'));
               continue;
             }
-
             try {
               const parsed = JSON.parse(line.slice(6));
-              const choice = parsed?.choices?.[0];
-              const delta = choice?.delta;
+              const delta = parsed?.choices?.[0]?.delta;
               if (delta) {
                 const reasoningPiece = delta.reasoning_content ?? delta.reasoning;
                 if (typeof reasoningPiece === 'string' && reasoningPiece.length > 0) {
@@ -6083,9 +6099,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
                   continue;
                 }
               }
-            } catch (_e) {
-              // Forward unmodified SSE line if non-JSON
-            }
+            } catch (_e) {}
             controller.enqueue(encoder.encode(line + '\n'));
           }
         },
@@ -6104,9 +6118,8 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return response;
   };
 
-  // 3. Helper to create or update the "Under the Hood" button + drawer inside an assistant message bubble
-  function ensureDrawer(bubble, thinkText, isStreaming) {
-    let wrapper = bubble.querySelector(':scope > .uth-wrapper, .uth-wrapper');
+  function ensureDrawer(targetEl, thinkText, isStreaming) {
+    let wrapper = targetEl.querySelector(':scope > .uth-wrapper');
     if (!wrapper) {
       wrapper = document.createElement('div');
       wrapper.className = 'uth-wrapper';
@@ -6118,15 +6131,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
         </button>
         <div class="uth-body"></div>
       `;
-
-      const btn = wrapper.querySelector('.uth-toggle');
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = wrapper.classList.toggle('uth-open');
-        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      });
-
-      bubble.insertBefore(wrapper, bubble.firstChild);
+      targetEl.insertBefore(wrapper, targetEl.firstChild);
     }
 
     const labelEl = wrapper.querySelector('.uth-label');
@@ -6148,87 +6153,86 @@ promptInput?.addEventListener('input', updateSendButtonState);
     }
   }
 
-  // 4. Scan assistant message containers for <think>...</think> (both raw DOM tags and escaped text)
-  function processMessageElement(el) {
-    if (!el || el.closest('.uth-wrapper') || el.closest('textarea') || el.closest('input')) return;
+  // Safely find ONLY leaf elements that directly own a <think> node or text, never outer chat containers
+  function extractThinkFromLeaf(leaf) {
+    if (!leaf || leaf.closest('.uth-wrapper') || leaf.closest('textarea, input, button, nav, aside')) return;
+    // Safety guard: never touch containers holding multiple messages or inputs
+    if (leaf.querySelector('textarea, input, .uth-wrapper')) return;
 
-    // Case A: Browser parsed <think> as an actual HTML tag
-    const thinkTag = el.querySelector('think');
-    if (thinkTag) {
-      const thinkText = (thinkTag.textContent || '').trim();
-      const rawHtml = el.innerHTML;
-      const isClosed = /<\/think>/i.test(rawHtml);
-      thinkTag.remove();
+    // 1. Browser parsed <think> as an actual DOM element inside this leaf
+    const thinkEl = leaf.querySelector(':scope > think, p > think');
+    if (thinkEl) {
+      const thinkText = (thinkEl.textContent || '').trim();
+      const isClosed = /<\/think>/i.test(leaf.innerHTML);
+      const parentP = thinkEl.parentElement;
+      thinkEl.remove();
+      if (parentP && parentP !== leaf && !parentP.textContent.trim()) {
+        parentP.remove();
+      }
       if (thinkText || !isClosed) {
-        ensureDrawer(el, thinkText || 'Thinking...', !isClosed);
+        ensureDrawer(leaf, thinkText || 'Thinking...', !isClosed);
       }
       return;
     }
 
-    // Case B: Escaped &lt;think&gt;...&lt;/think&gt; inside HTML
-    const html = el.innerHTML;
-    if (!html || (!html.includes('&lt;think&gt;') && !html.includes('<think>'))) return;
+    // 2. Escaped &lt;think&gt;...&lt;/think&gt; inside a leaf text container
+    const html = leaf.innerHTML;
+    if (!html || !html.includes('&lt;think&gt;')) return;
 
-    const completeMatch = html.match(/(?:&lt;think&gt;|<think>)([\s\S]*?)(?:&lt;\/think&gt;|<\/think>)/i);
+    const completeMatch = html.match(/&lt;think&gt;([\s\S]*?)&lt;\/think&gt;/i);
     if (completeMatch) {
-      const tempDiv = document.createElement('div');
-      tempDiv.innerHTML = completeMatch[1];
-      const thinkText = (tempDiv.textContent || '').trim();
-      const cleanedHtml = html
-        .replace(completeMatch[0], '')
-        .replace(/^(?:\s|<br\s*\/?>)+/i, '');
-      el.innerHTML = cleanedHtml;
-      ensureDrawer(el, thinkText, false);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = completeMatch[1];
+      const thinkText = (tmp.textContent || '').trim();
+      leaf.innerHTML = html.replace(completeMatch[0], '').replace(/^(?:\s|<br\s*\/?>)+/i, '');
+      ensureDrawer(leaf, thinkText, false);
       return;
     }
 
-    // Case C: Still streaming inside an unclosed <think> block
-    const openMatch = html.match(/(?:&lt;think&gt;|<think>)([\s\S]*)$/i);
+    const openMatch = html.match(/&lt;think&gt;([\s\S]*)$/i);
     if (openMatch) {
-      const tempDiv = document.createElement('div');
-      tempDiv.innerHTML = openMatch[1];
-      const thinkText = (tempDiv.textContent || '').trim();
-      const cleanedHtml = html.slice(0, openMatch.index);
-      el.innerHTML = cleanedHtml;
-      ensureDrawer(el, thinkText || 'Thinking...', true);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = openMatch[1];
+      const thinkText = (tmp.textContent || '').trim();
+      leaf.innerHTML = html.slice(0, openMatch.index);
+      ensureDrawer(leaf, thinkText || 'Thinking...', true);
     }
   }
 
-  function scanAllMessages(root = document.body) {
-    if (!root || !root.querySelectorAll) return;
-    // Target message content containers while avoiding sidebar/input elements
-    const candidates = root.querySelectorAll(
-      '.message-content, .msg-content, .assistant-content, .markdown-body, [class*="message" i], [class*="bubble" i]'
-    );
-    candidates.forEach((node) => {
-      // Only process leaf-most content containers that actually hold the <think> block
-      if (
-        (node.querySelector('think') ||
-          node.innerHTML.includes('&lt;think&gt;') ||
-          node.innerHTML.includes('<think>')) &&
-        !node.querySelector('.message-content, .msg-content, .markdown-body')
-      ) {
-        processMessageElement(node);
-      }
+  function scanForThinkBlocks() {
+    // Find any <think> DOM elements directly
+    document.querySelectorAll('think').forEach((t) => {
+      const owner = t.closest('div, section, article') || t.parentElement;
+      if (owner) extractThinkFromLeaf(owner);
     });
+
+    // Walk text nodes for literal "<think>" so we only touch the exact leaf container
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const leaves = new Set();
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes('<think>')) {
+        const el = node.parentElement;
+        if (el && !el.closest('.uth-wrapper, textarea, input')) {
+          // Climb one level if <think> was wrapped inside a <p> or <span> inside the bubble body
+          const target = el.tagName === 'P' || el.tagName === 'SPAN' ? el.parentElement || el : el;
+          leaves.add(target);
+        }
+      }
+    }
+    leaves.forEach((leaf) => extractThinkFromLeaf(leaf));
   }
 
-  let scanScheduled = false;
+  let scheduled = false;
   const observer = new MutationObserver(() => {
-    if (scanScheduled) return;
-    scanScheduled = true;
+    if (scheduled) return;
+    scheduled = true;
     requestAnimationFrame(() => {
-      scanScheduled = false;
-      scanAllMessages(document.body);
+      scheduled = false;
+      scanForThinkBlocks();
     });
   });
 
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
-
-  // Initial pass for any already-loaded chat history
-  scanAllMessages(document.body);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  scanForThinkBlocks();
 })();
