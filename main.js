@@ -6236,251 +6236,7 @@ promptInput?.addEventListener('input', updateSendButtonState);
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   scanForThinkBlocks();
 })();
-// ============================================================================
-// VISION AUTO-ROUTER & URL-ENCODED MULTIMODAL PAYLOAD BRIDGE
-// ============================================================================
-(function installVisionAutoRouterAndBridge() {
-  // 1. Ensure attachImageBtn always clicks the live #visionFileInput element
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('#attachImageBtn');
-    if (!btn) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const liveInput = document.getElementById('visionFileInput');
-    if (liveInput) liveInput.click();
-  }, true);
 
-  // 2. Detect whether a model ID supports multimodal image_url inputs
-  function isVisionCapableModel(modelId) {
-    const id = String(modelId || '').toLowerCase();
-    if (!id) return false;
-    // Exclude local tiny text models & pure image-generation models
-    if (id.includes('aria') || id.includes('smollm') || id.includes('flux') || id.includes('dall-e') || id.includes('imagen') || id.includes('stable-diffusion')) {
-      return false;
-    }
-    return /(gemini|gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-5|gpt-6|claude-3|claude-4|claude-5|claude-fable|claude-opus|claude-sonnet|qwen.*vl|qwen.*max|qwen4|llama-3\.2.*vision|llama-4|pixtral|mistral-small-3|mistral-medium|llava|internvl|minicpm-v|molmo|phi-3\.5-vision|phi-4-multimodal|kimi-vl|glm-4v|glm-5|vision|multimodal)/i.test(id);
-  }
-
-  // 3. Pick the best connected vision model (prefers active provider first, then Gemini 4 Carbon / connected vision models)
-  function pickBestVisionModel(currentModelObj) {
-    if (currentModelObj && isVisionCapableModel(currentModelObj.id)) {
-      return currentModelObj;
-    }
-
-    const candidates = [];
-    if (typeof getAvailableModelsForDropdown === 'function') {
-      candidates.push(...getAvailableModelsForDropdown());
-    } else if (typeof catalog !== 'undefined' && Array.isArray(catalog)) {
-      candidates.push(...catalog.filter((m) => m.enabled));
-    }
-
-    // Also include Bansos Gratis models directly if configured
-    if (typeof providers === 'object' && providers?.bansos_gratis?.enabled && providers?.bansos_gratis?.apiKey) {
-      const bansosModels = Array.isArray(providers.bansos_gratis.models) ? providers.bansos_gratis.models : [];
-      for (const bm of bansosModels) {
-        candidates.push({
-          id: bm.id,
-          label: bm.name || bm.id,
-          providerId: 'bansos_gratis',
-        });
-      }
-    }
-
-    const visionPool = candidates.filter((m) => {
-      if (!m || !isVisionCapableModel(m.id)) return false;
-      if (typeof isProviderConfigured === 'function' && !isProviderConfigured(m.providerId)) return false;
-      return true;
-    });
-
-    if (visionPool.length === 0) return null;
-
-    // Priority 1: Same provider as currently selected model
-    if (currentModelObj?.providerId) {
-      const sameProv = visionPool.find((m) => m.providerId === currentModelObj.providerId);
-      if (sameProv) return sameProv;
-    }
-
-    // Priority 2: Gemini 4 Carbon / Gemini / Claude / GPT / Qwen-VL
-    const preferredPatterns = [
-      /gemini-4-carbon/i,
-      /gemini/i,
-      /claude/i,
-      /gpt-6|gpt-5|gpt-4o/i,
-      /qwen/i,
-      /vision|-vl/i,
-    ];
-    for (const pat of preferredPatterns) {
-      const match = visionPool.find((m) => pat.test(m.id));
-      if (match) return match;
-    }
-
-    return visionPool[0];
-  }
-
-  // Convert any [USER_IMAGE:data:...] markers in message content into OpenAI multimodal parts
-  function upgradeMessageContentWithMarkers(content, extraAttachments = []) {
-    const markerRegex = /\[USER_IMAGE:(data:image\/[^;\]]+;base64,[^\]]+)\]/g;
-    const foundUrls = [];
-    let cleanText = '';
-
-    if (Array.isArray(content)) {
-      return content;
-    }
-
-    const str = String(content || '');
-    cleanText = str.replace(markerRegex, (_full, dataUrl) => {
-      foundUrls.push(dataUrl);
-      return '';
-    }).trim();
-
-    for (const att of extraAttachments) {
-      if (att?.dataUrl && !foundUrls.includes(att.dataUrl)) {
-        foundUrls.push(att.dataUrl);
-      }
-    }
-
-    if (foundUrls.length === 0) {
-      return content;
-    }
-
-    const parts = [{ type: 'text', text: cleanText || 'Analyze this image.' }];
-    for (const url of foundUrls) {
-      parts.push({ type: 'image_url', image_url: { url } });
-    }
-    return parts;
-  }
-
-  // 4. Outer fetch wrapper: runs BEFORE Worker URL encoding so /chat/completions is always caught
-  const prevFetch = window.fetch.bind(window);
-  window.fetch = async function (input, init = {}) {
-    const rawUrl = typeof input === 'string' ? input : input?.url || '';
-    let decodedUrl = rawUrl;
-    try {
-      decodedUrl = decodeURIComponent(rawUrl);
-    } catch (_e) {}
-
-    const isChatCompletions =
-      rawUrl.endsWith('/chat/completions') ||
-      decodedUrl.endsWith('/chat/completions') ||
-      rawUrl.includes('%2Fchat%2Fcompletions');
-
-    if (isChatCompletions && init && typeof init.body === 'string') {
-      try {
-        const parsed = JSON.parse(init.body);
-        const hasPendingImages = Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0;
-        const activeChatObj = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
-        const savedUserImgs =
-          activeChatObj && Array.isArray(activeChatObj.messages)
-            ? activeChatObj.messages.filter((m) => m.role === 'user').map((m) => m.images || [])
-            : [];
-
-        const hasHistoryImages =
-          savedUserImgs.some((arr) => Array.isArray(arr) && arr.length > 0) ||
-          (Array.isArray(parsed.messages) &&
-            parsed.messages.some((m) => typeof m.content === 'string' && m.content.includes('[USER_IMAGE:')));
-
-        if ((hasPendingImages || hasHistoryImages) && Array.isArray(parsed.messages)) {
-          let userTurnIdx = 0;
-          for (let i = 0; i < parsed.messages.length; i++) {
-            if (parsed.messages[i].role === 'user') {
-              const isLastUser = i === parsed.messages.map((m) => m.role).lastIndexOf('user');
-              const turnSavedImgs = savedUserImgs[userTurnIdx] || [];
-              const extraImgs = isLastUser && hasPendingImages ? pendingVisionAttachments : turnSavedImgs;
-              parsed.messages[i].content = upgradeMessageContentWithMarkers(
-                parsed.messages[i].content,
-                extraImgs
-              );
-              userTurnIdx++;
-            }
-          }
-
-          // Auto-route to a vision-capable model if the requested model is text-only / local Aria
-          if (!isVisionCapableModel(parsed.model)) {
-            const currentObj = typeof getSelectedModelObj === 'function' ? getSelectedModelObj() : null;
-            const visionTarget = pickBestVisionModel(currentObj);
-
-            if (visionTarget && providers?.[visionTarget.providerId]) {
-              const targetProv = providers[visionTarget.providerId];
-              const targetPreset = typeof PROVIDER_PRESETS !== 'undefined' ? PROVIDER_PRESETS[visionTarget.providerId] : null;
-              const targetBase = String(targetProv.baseUrl || targetPreset?.defaultUrl || '').replace(/\/+$/, '');
-
-              if (targetBase) {
-                parsed.model = visionTarget.id;
-                const newEndpoint = `${targetBase}/chat/completions`;
-                const newHeaders = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-                if (targetProv.apiKey?.trim()) {
-                  newHeaders.set('Authorization', `Bearer ${targetProv.apiKey.trim()}`);
-                }
-                input = newEndpoint;
-                init = Object.assign({}, init, { headers: newHeaders });
-                console.log(`[Vision Auto-Router] Routed image prompt to ${visionTarget.id} (${visionTarget.providerId})`);
-              }
-            }
-          }
-
-          // Persist thumbnail markers & clear pending queue if not yet cleared
-          if (hasPendingImages) {
-            const currentChat = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
-            if (currentChat && Array.isArray(currentChat.messages)) {
-              for (let j = currentChat.messages.length - 1; j >= 0; j--) {
-                if (currentChat.messages[j].role === 'user') {
-                  const existingImgs = Array.isArray(currentChat.messages[j].images) ? currentChat.messages[j].images : [];
-                  if (existingImgs.length === 0) {
-                    currentChat.messages[j].images = pendingVisionAttachments.map((a) => ({
-                      name: a.name || 'image.png',
-                      dataUrl: a.dataUrl,
-                    }));
-                  }
-                  // Strip any accidental raw [USER_IMAGE:...] text from content
-                  currentChat.messages[j].content = String(currentChat.messages[j].content || '')
-                    .replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '')
-                    .trim();
-                  if (typeof saveChats === 'function') saveChats();
-
-                  // Immediately render clean thumbnail in the active user bubble instead of raw base64
-                  const userBubbles = document.querySelectorAll('.message-row.user .message-content');
-                  const lastBubble = userBubbles[userBubbles.length - 1];
-                  if (lastBubble) {
-                    lastBubble.innerHTML = lastBubble.innerHTML.replace(/\[USER_IMAGE:[^\]]+\](?:<br\s*\/?>|\s)*/gi, '');
-                    if (!lastBubble.querySelector('.user-msg-attachments')) {
-                      const gallery = document.createElement('div');
-                      gallery.className = 'user-msg-attachments';
-                      currentChat.messages[j].images.forEach((img) => {
-                        const imgEl = document.createElement('img');
-                        imgEl.src = img.dataUrl || img;
-                        imgEl.alt = img.name || 'Sent image';
-                        imgEl.style.maxWidth = '240px';
-                        imgEl.style.borderRadius = '10px';
-                        imgEl.style.display = 'block';
-                        imgEl.style.marginBottom = '8px';
-                        gallery.appendChild(imgEl);
-                      });
-                      lastBubble.insertBefore(gallery, lastBubble.firstChild);
-                    }
-                  }
-                  break;
-                }
-              }
-            }
-
-            pendingVisionAttachments = [];
-            if (typeof renderAllAttachmentsStrip === 'function') {
-              renderAllAttachmentsStrip();
-            } else if (typeof renderVisionPreviewStrip === 'function') {
-              renderVisionPreviewStrip();
-            }
-          }
-
-          init = Object.assign({}, init, { body: JSON.stringify(parsed) });
-        }
-      } catch (err) {
-        console.warn('[Vision Auto-Router] Payload upgrade skipped:', err);
-      }
-    }
-
-    return prevFetch(input, init);
-  };
-})();
 // Clean up any raw [USER_IMAGE:...] strings in existing chat bubbles on render
 (function cleanRawUserImageMarkers() {
   function scrubMarkers() {
@@ -6511,4 +6267,280 @@ promptInput?.addEventListener('input', updateSendButtonState);
   const obs = new MutationObserver(() => scrubMarkers());
   obs.observe(document.body, { childList: true, subtree: true });
   scrubMarkers();
+})();
+// ============================================================================
+// VISION AUTO-ROUTER & URL-ENCODED MULTIMODAL PAYLOAD BRIDGE
+// ============================================================================
+(function installVisionAutoRouterAndBridge() {
+  function renderGalleryInUserBubble(bubbleEl, images) {
+    if (!bubbleEl || !Array.isArray(images) || images.length === 0) return;
+    if (bubbleEl.querySelector('.user-msg-attachments')) return;
+    const gallery = document.createElement('div');
+    gallery.className = 'user-msg-attachments';
+    gallery.style.display = 'flex';
+    gallery.style.flexWrap = 'wrap';
+    gallery.style.gap = '8px';
+    gallery.style.marginBottom = '8px';
+    images.forEach((img) => {
+      const src = img?.dataUrl || img;
+      if (!src) return;
+      const imgEl = document.createElement('img');
+      imgEl.src = src;
+      imgEl.alt = img?.name || 'Attached image';
+      imgEl.style.maxWidth = '220px';
+      imgEl.style.maxHeight = '220px';
+      imgEl.style.objectFit = 'cover';
+      imgEl.style.borderRadius = '10px';
+      imgEl.style.border = '1px solid rgba(255,255,255,0.12)';
+      gallery.appendChild(imgEl);
+    });
+    bubbleEl.insertBefore(gallery, bubbleEl.firstChild);
+  }
+
+  // Hook appendMessageDOM so user turns immediately render attached thumbnails
+  if (typeof window.appendMessageDOM === 'function' && !window.__visionAppendWrapped) {
+    window.__visionAppendWrapped = true;
+    const origAppend = window.appendMessageDOM;
+    window.appendMessageDOM = function (role, content, ...rest) {
+      const rowObj = origAppend.call(this, role, content, ...rest);
+      if (role === 'user' && rowObj?.contentEl) {
+        const currentChat = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
+        const lastUserMsg = currentChat?.messages?.slice().reverse().find((m) => m.role === 'user');
+        const imgs =
+          (Array.isArray(lastUserMsg?.images) && lastUserMsg.images.length > 0 && lastUserMsg.images) ||
+          (Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0 && pendingVisionAttachments) ||
+          [];
+        if (imgs.length > 0) {
+          renderGalleryInUserBubble(rowObj.contentEl, imgs);
+        }
+      }
+      return rowObj;
+    };
+  }
+
+  // Ensure attachImageBtn always clicks the live #visionFileInput element
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('#attachImageBtn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const liveInput = document.getElementById('visionFileInput');
+    if (liveInput) liveInput.click();
+  }, true);
+
+  // Strict vision capability check (excludes text-only qwen4-max, deepseek, aria, and image-gen models)
+  function isVisionCapableModel(modelId) {
+    const id = String(modelId || '').toLowerCase();
+    if (!id) return false;
+    if (
+      id.includes('aria') ||
+      id.includes('smollm') ||
+      id.includes('flux') ||
+      id.includes('dall-e') ||
+      id.includes('imagen') ||
+      id.includes('stable-diffusion') ||
+      (id.includes('qwen') && !id.includes('vl'))
+    ) {
+      return false;
+    }
+    return /(gemini|gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-5|gpt-6|claude-3|claude-4|claude-5|claude-fable|claude-opus|claude-sonnet|qwen.*vl|llama-3\.2.*vision|llama-4|pixtral|mistral-small-3|mistral-medium|llava|internvl|minicpm-v|molmo|phi-3\.5-vision|phi-4-multimodal|kimi-vl|glm-4v|vision|multimodal)/i.test(id);
+  }
+
+  function pickBestVisionModel(currentModelObj) {
+    if (currentModelObj && isVisionCapableModel(currentModelObj.id)) {
+      return currentModelObj;
+    }
+
+    const candidates = [];
+    if (typeof getAvailableModelsForDropdown === 'function') {
+      candidates.push(...getAvailableModelsForDropdown());
+    } else if (typeof catalog !== 'undefined' && Array.isArray(catalog)) {
+      candidates.push(...catalog.filter((m) => m.enabled));
+    }
+
+    if (typeof providers === 'object' && providers?.bansos_gratis?.enabled && providers?.bansos_gratis?.apiKey) {
+      const bansosModels = Array.isArray(providers.bansos_gratis.models) ? providers.bansos_gratis.models : [];
+      for (const bm of bansosModels) {
+        candidates.push({
+          id: bm.id,
+          label: bm.name || bm.id,
+          providerId: 'bansos_gratis',
+        });
+      }
+    }
+
+    const visionPool = candidates.filter((m) => {
+      if (!m || !isVisionCapableModel(m.id)) return false;
+      if (typeof isProviderConfigured === 'function' && !isProviderConfigured(m.providerId)) return false;
+      return true;
+    });
+
+    if (visionPool.length === 0) return null;
+
+    if (currentModelObj?.providerId) {
+      const sameProv = visionPool.find((m) => m.providerId === currentModelObj.providerId);
+      if (sameProv) return sameProv;
+    }
+
+    const preferredPatterns = [
+      /gemini-4-carbon/i,
+      /gemini/i,
+      /claude-opus|claude-fable|claude/i,
+      /gpt-6|gpt-5|gpt-4o/i,
+      /-vl|vision/i,
+    ];
+    for (const pat of preferredPatterns) {
+      const match = visionPool.find((m) => pat.test(m.id));
+      if (match) return match;
+    }
+
+    return visionPool[0];
+  }
+
+  function buildMultimodalContent(content, extraAttachments = []) {
+    const markerRegex = /\[USER_IMAGE:(data:image\/[^;\]]+;base64,[^\]]+)\]/g;
+    const foundUrls = [];
+
+    if (Array.isArray(content)) {
+      return content;
+    }
+
+    const cleanText = String(content || '').replace(markerRegex, (_full, dataUrl) => {
+      foundUrls.push(dataUrl);
+      return '';
+    }).trim();
+
+    for (const att of extraAttachments) {
+      const url = att?.dataUrl || att;
+      if (typeof url === 'string' && url.startsWith('data:image/') && !foundUrls.includes(url)) {
+        foundUrls.push(url);
+      }
+    }
+
+    if (foundUrls.length === 0) {
+      return content;
+    }
+
+    const parts = [{ type: 'text', text: cleanText || 'Analyze this image.' }];
+    for (const url of foundUrls) {
+      parts.push({ type: 'image_url', image_url: { url } });
+    }
+    return parts;
+  }
+
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const rawUrl = typeof input === 'string' ? input : input?.url || '';
+    let decodedUrl = rawUrl;
+    try {
+      decodedUrl = decodeURIComponent(rawUrl);
+    } catch (_e) {}
+
+    const isChatCompletions =
+      rawUrl.endsWith('/chat/completions') ||
+      decodedUrl.endsWith('/chat/completions') ||
+      rawUrl.includes('%2Fchat%2Fcompletions');
+
+    if (isChatCompletions && init && typeof init.body === 'string') {
+      try {
+        const parsed = JSON.parse(init.body);
+        const hasPendingImages = Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0;
+        const activeChatObj = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
+        const savedUserImgs =
+          activeChatObj && Array.isArray(activeChatObj.messages)
+            ? activeChatObj.messages.filter((m) => m.role === 'user').map((m) => m.images || [])
+            : [];
+
+        const hasHistoryImages =
+          savedUserImgs.some((arr) => Array.isArray(arr) && arr.length > 0) ||
+          (Array.isArray(parsed.messages) &&
+            parsed.messages.some((m) => typeof m.content === 'string' && m.content.includes('[USER_IMAGE:')));
+
+        if ((hasPendingImages || hasHistoryImages) && Array.isArray(parsed.messages)) {
+          const lastUserPos = parsed.messages.map((m) => m.role).lastIndexOf('user');
+          let userTurnIdx = 0;
+
+          for (let i = 0; i < parsed.messages.length; i++) {
+            if (parsed.messages[i].role === 'user') {
+              const turnSavedImgs = savedUserImgs[userTurnIdx] || [];
+              const extraImgs =
+                i === lastUserPos && hasPendingImages
+                  ? [...turnSavedImgs, ...pendingVisionAttachments]
+                  : turnSavedImgs;
+              parsed.messages[i].content = buildMultimodalContent(parsed.messages[i].content, extraImgs);
+              userTurnIdx++;
+            }
+          }
+
+          // Auto-route to a true multimodal vision model if current model is text-only (e.g. qwen4-max or Aria)
+          if (!isVisionCapableModel(parsed.model)) {
+            const currentObj = typeof getSelectedModelObj === 'function' ? getSelectedModelObj() : null;
+            const visionTarget = pickBestVisionModel(currentObj);
+
+            if (visionTarget && providers?.[visionTarget.providerId]) {
+              const targetProv = providers[visionTarget.providerId];
+              const targetPreset = typeof PROVIDER_PRESETS !== 'undefined' ? PROVIDER_PRESETS[visionTarget.providerId] : null;
+              const targetBase = String(targetProv.baseUrl || targetPreset?.defaultUrl || '').replace(/\/+$/, '');
+
+              if (targetBase) {
+                parsed.model = visionTarget.id;
+                const newEndpoint = `${targetBase}/chat/completions`;
+                const newHeaders = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                if (targetProv.apiKey?.trim()) {
+                  newHeaders.set('Authorization', `Bearer ${targetProv.apiKey.trim()}`);
+                }
+                input = newEndpoint;
+                init = Object.assign({}, init, { headers: newHeaders });
+
+                // Update assistant meta badge so the UI shows which vision model answered
+                const metaEls = document.querySelectorAll('.message-row.assistant .message-meta');
+                const lastMeta = metaEls[metaEls.length - 1];
+                if (lastMeta) {
+                  lastMeta.textContent = `${targetProv.name || visionTarget.providerId} • ${visionTarget.id} (Vision)`;
+                }
+              }
+            }
+          }
+
+          // Ensure latest user message persists .images and renders thumbnail in DOM
+          if (hasPendingImages && activeChatObj && Array.isArray(activeChatObj.messages)) {
+            for (let j = activeChatObj.messages.length - 1; j >= 0; j--) {
+              if (activeChatObj.messages[j].role === 'user') {
+                if (!Array.isArray(activeChatObj.messages[j].images) || activeChatObj.messages[j].images.length === 0) {
+                  activeChatObj.messages[j].images = pendingVisionAttachments.map((a) => ({
+                    name: a.name || 'image.png',
+                    dataUrl: a.dataUrl,
+                  }));
+                }
+                activeChatObj.messages[j].content = String(activeChatObj.messages[j].content || '')
+                  .replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '')
+                  .trim();
+                if (typeof saveChats === 'function') saveChats();
+
+                const userBubbles = document.querySelectorAll('.message-row.user .message-content');
+                const lastBubble = userBubbles[userBubbles.length - 1];
+                if (lastBubble) {
+                  renderGalleryInUserBubble(lastBubble, activeChatObj.messages[j].images);
+                }
+                break;
+              }
+            }
+
+            pendingVisionAttachments = [];
+            if (typeof renderAllAttachmentsStrip === 'function') {
+              renderAllAttachmentsStrip();
+            } else if (typeof renderVisionPreviewStrip === 'function') {
+              renderVisionPreviewStrip();
+            }
+          }
+
+          init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+        }
+      } catch (err) {
+        console.warn('[Vision Auto-Router] Payload upgrade skipped:', err);
+      }
+    }
+
+    return prevFetch(input, init);
+  };
 })();
