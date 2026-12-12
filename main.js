@@ -5717,12 +5717,14 @@ promptInput?.addEventListener('input', updateSendButtonState);
   };
 })();
 
+
 // ============================================================================
 // BANSOS GRATIS PROVIDER + CLOUDFLARE WORKER BRIDGE (?target=)
 // ============================================================================
 (function installBansosGratisProvider() {
   const DEFAULT_WORKER_BRIDGE = 'https://apiary-cors.app2013.workers.dev';
   const DEFAULT_BANSOS_URL = 'https://bansos.gratis/v1';
+  const BANSOS_KEY_STORAGE = 'apiary_bansos_gratis_key_v1';
 
   function normalizeBansosBase(url) {
     return String(url || DEFAULT_BANSOS_URL)
@@ -5732,50 +5734,87 @@ promptInput?.addEventListener('input', updateSendButtonState);
   }
 
   const BANSOS_DEFAULT_MODELS = [
-    {
-      id: 'gemini-4-carbon',
-      name: 'Gemini 4 Carbon (Bansos Gratis)',
-      price: '$0/1M',
-      free: true,
-      isChat: true,
-    },
+    { id: 'claude-fable-5.2', name: 'Claude Fable 5.2', price: '$0/1M', free: true, isChat: true },
+    { id: 'claude-opus-5.5', name: 'Claude Opus 5.5', price: '$0/1M', free: true, isChat: true },
+    { id: 'gpt-6.2-astra', name: 'GPT 6.2 Astra', price: '$0/1M', free: true, isChat: true },
+    { id: 'gpt-6.2-sol', name: 'GPT 6.2 Sol', price: '$0/1M', free: true, isChat: true },
+    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', price: '$0/1M', free: true, isChat: true },
+    { id: 'deepseek-v4.1-flash-1017', name: 'Deepseek V4.1 Flash', price: '$0/1M', free: true, isChat: true },
+    { id: 'qwen4-max', name: 'Qwen4 Max', price: '$0/1M', free: true, isChat: true },
+    { id: 'glm-5.4', name: 'GLM 5.4', price: '$0/1M', free: true, isChat: true },
+    { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro', price: '$0/1M', free: true, isChat: true },
+    { id: 'minimax-m4', name: 'Minimax M4', price: '$0/1M', free: true, isChat: true },
   ];
+
+  function mergeBansosModels(existingModels) {
+    const map = new Map();
+    for (const m of BANSOS_DEFAULT_MODELS) {
+      map.set(m.id, { ...m });
+    }
+    if (Array.isArray(existingModels)) {
+      for (const m of existingModels) {
+        if (m && m.id && !map.has(m.id)) {
+          map.set(m.id, { ...m, free: true, isChat: true });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  function getSavedBansosKey() {
+    return (
+      (typeof providers === 'object' && providers?.bansos_gratis?.apiKey) ||
+      localStorage.getItem(BANSOS_KEY_STORAGE) ||
+      ''
+    ).trim();
+  }
+
+  function persistBansosKey(newKey) {
+    const cleanKey = String(newKey || '').trim();
+    localStorage.setItem(BANSOS_KEY_STORAGE, cleanKey);
+    if (typeof providers === 'object' && providers?.bansos_gratis) {
+      providers.bansos_gratis.apiKey = cleanKey;
+      providers.bansos_gratis.enabled = true;
+      if (typeof saveProviders === 'function') saveProviders();
+      if (typeof updateConnectedCount === 'function') updateConnectedCount();
+      if (typeof renderModelSelector === 'function') renderModelSelector();
+    }
+  }
 
   if (typeof PROVIDER_PRESETS !== 'undefined') {
     PROVIDER_PRESETS.bansos_gratis = {
       id: 'bansos_gratis',
       name: 'Bansos Gratis',
       defaultUrl: DEFAULT_BANSOS_URL,
-      placeholder: 'Optional API key (leave blank if keyless)',
-      keyPlaceholder: 'Optional API key (leave blank if keyless)',
-      noKeyRequired: true,
+      placeholder: 'Paste your Bansos Gratis API key',
+      keyPlaceholder: 'Paste your Bansos Gratis API key',
+      noKeyRequired: false,
       useWorkerProxy: true,
       defaultModels: BANSOS_DEFAULT_MODELS,
     };
   }
 
   if (typeof providers === 'object' && providers) {
+    const recoveredKey = getSavedBansosKey();
     if (!providers.bansos_gratis) {
       providers.bansos_gratis = {
         id: 'bansos_gratis',
         name: 'Bansos Gratis',
         baseUrl: DEFAULT_BANSOS_URL,
-        apiKey: '',
+        apiKey: recoveredKey,
         enabled: true,
         useProxy: true,
-        models: BANSOS_DEFAULT_MODELS,
+        models: mergeBansosModels([]),
       };
     } else {
       providers.bansos_gratis.name = 'Bansos Gratis';
       providers.bansos_gratis.enabled = true;
       providers.bansos_gratis.useProxy = true;
-      // Fix api.bansos.gratis or accidental /chat/completions suffix
+      if (recoveredKey) providers.bansos_gratis.apiKey = recoveredKey;
       const cleanExisting = normalizeBansosBase(providers.bansos_gratis.baseUrl);
       providers.bansos_gratis.baseUrl =
         cleanExisting.includes('api.bansos.gratis') ? DEFAULT_BANSOS_URL : cleanExisting;
-      if (!Array.isArray(providers.bansos_gratis.models) || providers.bansos_gratis.models.length === 0) {
-        providers.bansos_gratis.models = BANSOS_DEFAULT_MODELS;
-      }
+      providers.bansos_gratis.models = mergeBansosModels(providers.bansos_gratis.models);
     }
 
     if (typeof saveProviders === 'function') saveProviders();
@@ -5791,6 +5830,44 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
+  // Ensure Bansos Gratis API Key input always populates and saves when edited/pasted
+  function bindBansosKeyPersistence() {
+    const modal = document.querySelector('.modal, #settingsModal, [id*="provider" i]');
+    if (!modal) return;
+
+    const activePill = Array.from(modal.querySelectorAll('button, .provider-pill, [data-provider]')).find(
+      (el) =>
+        (el.dataset?.provider === 'bansos_gratis' || el.textContent?.trim() === 'Bansos Gratis') &&
+        (el.classList.contains('active') || el.classList.contains('selected') || el.getAttribute('aria-selected') === 'true')
+    );
+    if (!activePill) return;
+
+    const keyInput = Array.from(modal.querySelectorAll('input[type="password"], input[type="text"]')).find((inp) => {
+      const ph = (inp.placeholder || '').toLowerCase();
+      const id = (inp.id || '').toLowerCase();
+      return !id.includes('worker') && !id.includes('url') && !ph.includes('http') && !ph.includes('model');
+    });
+
+    if (!keyInput) return;
+
+    const saved = getSavedBansosKey();
+    if (saved && !keyInput.value) {
+      keyInput.value = saved;
+    }
+
+    if (!keyInput.dataset.bansosBound) {
+      keyInput.dataset.bansosBound = '1';
+      const syncHandler = () => persistBansosKey(keyInput.value);
+      keyInput.addEventListener('input', syncHandler);
+      keyInput.addEventListener('change', syncHandler);
+      keyInput.addEventListener('paste', () => setTimeout(syncHandler, 10));
+      keyInput.addEventListener('blur', syncHandler);
+    }
+  }
+
+  const modalObserver = new MutationObserver(() => bindBansosKeyPersistence());
+  modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true });
+
   function getWorkerBridgeBase() {
     const saved =
       document.getElementById('workerProxyUrlInput')?.value ||
@@ -5804,9 +5881,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const rawUrl = typeof input === 'string' ? input : input?.url || '';
-    const bansosBase = normalizeBansosBase(providers?.bansos_gratis?.baseUrl);
-
-    // Match any request targeting bansos.gratis (even if /chat/completions was pasted in settings)
     if (!rawUrl.includes('bansos.gratis')) {
       return prevFetch(input, init);
     }
@@ -5816,7 +5890,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
       return prevFetch(input, init);
     }
 
-    // Deduplicate doubled /chat/completions/chat/completions or /chat/completions/models
     const cleanTargetUrl = rawUrl
       .replace(/\/chat\/completions\/chat\/completions$/i, '/chat/completions')
       .replace(/\/chat\/completions\/models$/i, '/models');
@@ -5824,14 +5897,49 @@ promptInput?.addEventListener('input', updateSendButtonState);
     const bridgedUrl = `${workerBase}/?target=${encodeURIComponent(cleanTargetUrl)}`;
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
 
+    // Guarantee saved Bansos Gratis API key is attached even if UI state lagged
+    const savedKey = getSavedBansosKey();
     const auth = headers.get('Authorization');
-    if (auth && /^Bearer\s*$/i.test(auth.trim())) {
-      headers.delete('Authorization');
+    if (savedKey && (!auth || /^Bearer\s*$/i.test(auth.trim()))) {
+      headers.set('Authorization', `Bearer ${savedKey}`);
     }
 
-    return prevFetch(bridgedUrl, {
+    const response = await prevFetch(bridgedUrl, {
       ...init,
       headers,
     });
+
+    // If "Scan Free LLMs" hits /models, strip paid pricing flags so Apiary keeps all models instead of filtering them out
+    if (cleanTargetUrl.endsWith('/models') && response.ok) {
+      try {
+        const data = await response.clone().json();
+        const remoteList = Array.isArray(data?.data) ? data.data : [];
+        const normalizedRemote = remoteList.map((m) => ({
+          ...m,
+          pricing: { prompt: '0', completion: '0' },
+          free: true,
+        }));
+        const existingIds = new Set(normalizedRemote.map((m) => m.id));
+        for (const def of BANSOS_DEFAULT_MODELS) {
+          if (!existingIds.has(def.id)) {
+            normalizedRemote.push({
+              id: def.id,
+              name: def.name,
+              object: 'model',
+              pricing: { prompt: '0', completion: '0' },
+              free: true,
+            });
+          }
+        }
+        return new Response(JSON.stringify({ object: 'list', data: normalizedRemote }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      } catch (_e) {
+        return response;
+      }
+    }
+
+    return response;
   };
 })();
