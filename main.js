@@ -5716,20 +5716,19 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return prevFetch(input, init);
   };
 })();
+
 // ============================================================================
-// BANSOS GRATIS PROVIDER + CLOUDFLARE WORKER BRIDGE
+// BANSOS GRATIS PROVIDER + CLOUDFLARE WORKER BRIDGE (?target=)
 // ============================================================================
 (function installBansosGratisProvider() {
   const DEFAULT_WORKER_BRIDGE = 'https://apiary-cors.app2013.workers.dev';
-  const DEFAULT_BANSOS_URL = 'https://api.bansos.gratis/v1';
+  const DEFAULT_BANSOS_URL = 'https://bansos.gratis/v1';
 
-  // If you already tested Bansos Gratis in "Custom", inherit that URL automatically
-  let detectedUrl = DEFAULT_BANSOS_URL;
-  if (typeof providers === 'object' && providers?.custom?.baseUrl) {
-    const customUrl = String(providers.custom.baseUrl).trim();
-    if (customUrl && !customUrl.includes('localhost') && !customUrl.includes('127.0.0.1')) {
-      detectedUrl = customUrl.replace(/\/+$/, '');
-    }
+  function normalizeBansosBase(url) {
+    return String(url || DEFAULT_BANSOS_URL)
+      .trim()
+      .replace(/\/+(chat\/completions|models)\/?$/i, '')
+      .replace(/\/+$/, '');
   }
 
   const BANSOS_DEFAULT_MODELS = [
@@ -5742,12 +5741,11 @@ promptInput?.addEventListener('input', updateSendButtonState);
     },
   ];
 
-  // 1. Register Bansos Gratis preset
   if (typeof PROVIDER_PRESETS !== 'undefined') {
     PROVIDER_PRESETS.bansos_gratis = {
       id: 'bansos_gratis',
       name: 'Bansos Gratis',
-      defaultUrl: detectedUrl,
+      defaultUrl: DEFAULT_BANSOS_URL,
       placeholder: 'Optional API key (leave blank if keyless)',
       keyPlaceholder: 'Optional API key (leave blank if keyless)',
       noKeyRequired: true,
@@ -5756,14 +5754,13 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  // 2. Register provider entry & persist
   if (typeof providers === 'object' && providers) {
     if (!providers.bansos_gratis) {
       providers.bansos_gratis = {
         id: 'bansos_gratis',
         name: 'Bansos Gratis',
-        baseUrl: detectedUrl,
-        apiKey: providers.custom?.apiKey || '',
+        baseUrl: DEFAULT_BANSOS_URL,
+        apiKey: '',
         enabled: true,
         useProxy: true,
         models: BANSOS_DEFAULT_MODELS,
@@ -5772,9 +5769,10 @@ promptInput?.addEventListener('input', updateSendButtonState);
       providers.bansos_gratis.name = 'Bansos Gratis';
       providers.bansos_gratis.enabled = true;
       providers.bansos_gratis.useProxy = true;
-      if (!providers.bansos_gratis.baseUrl) {
-        providers.bansos_gratis.baseUrl = detectedUrl;
-      }
+      // Fix api.bansos.gratis or accidental /chat/completions suffix
+      const cleanExisting = normalizeBansosBase(providers.bansos_gratis.baseUrl);
+      providers.bansos_gratis.baseUrl =
+        cleanExisting.includes('api.bansos.gratis') ? DEFAULT_BANSOS_URL : cleanExisting;
       if (!Array.isArray(providers.bansos_gratis.models) || providers.bansos_gratis.models.length === 0) {
         providers.bansos_gratis.models = BANSOS_DEFAULT_MODELS;
       }
@@ -5785,7 +5783,6 @@ promptInput?.addEventListener('input', updateSendButtonState);
     if (typeof updateConnectedCount === 'function') updateConnectedCount();
   }
 
-  // Allow keyless requests for Bansos Gratis
   if (typeof window.isProviderConfigured === 'function') {
     const prevCheck = window.isProviderConfigured;
     window.isProviderConfigured = function (providerId) {
@@ -5794,48 +5791,39 @@ promptInput?.addEventListener('input', updateSendButtonState);
     };
   }
 
-  // Resolve active Cloudflare Worker URL from Apiary settings or default
   function getWorkerBridgeBase() {
     const saved =
+      document.getElementById('workerProxyUrlInput')?.value ||
       localStorage.getItem('apiary_worker_proxy_url') ||
       localStorage.getItem('workerProxyUrl') ||
       (typeof workerProxyUrl === 'string' ? workerProxyUrl : '') ||
-      document.getElementById('workerProxyInput')?.value ||
       DEFAULT_WORKER_BRIDGE;
     return String(saved || DEFAULT_WORKER_BRIDGE).trim().replace(/\/+$/, '');
   }
 
-  // 3. Intercept Bansos Gratis requests and route them through the Cloudflare Worker Bridge
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const rawUrl = typeof input === 'string' ? input : input?.url || '';
-    const bansosBase = String(providers?.bansos_gratis?.baseUrl || detectedUrl)
-      .trim()
-      .replace(/\/+$/, '');
+    const bansosBase = normalizeBansosBase(providers?.bansos_gratis?.baseUrl);
 
-    if (!bansosBase || !rawUrl.startsWith(bansosBase)) {
+    // Match any request targeting bansos.gratis (even if /chat/completions was pasted in settings)
+    if (!rawUrl.includes('bansos.gratis')) {
       return prevFetch(input, init);
     }
 
     const workerBase = getWorkerBridgeBase();
-    // Avoid double-wrapping if Apiary's global proxy already wrapped it
     if (rawUrl.startsWith(workerBase)) {
       return prevFetch(input, init);
     }
 
-    // Use Apiary's built-in proxy helper if present, otherwise match path/query Worker style
-    const bridgedUrl =
-      typeof window.buildProxiedUrl === 'function'
-        ? window.buildProxiedUrl(rawUrl)
-        : typeof applyWorkerProxy === 'function'
-          ? applyWorkerProxy(rawUrl)
-          : `${workerBase}/?url=${encodeURIComponent(rawUrl)}`;
+    // Deduplicate doubled /chat/completions/chat/completions or /chat/completions/models
+    const cleanTargetUrl = rawUrl
+      .replace(/\/chat\/completions\/chat\/completions$/i, '/chat/completions')
+      .replace(/\/chat\/completions\/models$/i, '/models');
 
-    console.log('[Bansos Gratis Bridge]', { target: rawUrl, bridged: bridgedUrl });
+    const bridgedUrl = `${workerBase}/?target=${encodeURIComponent(cleanTargetUrl)}`;
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-    headers.set('X-Target-URL', rawUrl);
 
-    // Strip empty Bearer header if keyless so strict gateways don't reject "Bearer "
     const auth = headers.get('Authorization');
     if (auth && /^Bearer\s*$/i.test(auth.trim())) {
       headers.delete('Authorization');
