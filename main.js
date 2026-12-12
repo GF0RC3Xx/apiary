@@ -6368,20 +6368,29 @@ promptInput?.addEventListener('input', updateSendButtonState);
       try {
         const parsed = JSON.parse(init.body);
         const hasPendingImages = Array.isArray(pendingVisionAttachments) && pendingVisionAttachments.length > 0;
-        const hasHistoryMarkers =
-          Array.isArray(parsed.messages) &&
-          parsed.messages.some((m) => typeof m.content === 'string' && m.content.includes('[USER_IMAGE:'));
+        const activeChatObj = typeof chats !== 'undefined' ? chats.find((c) => c.id === activeChatId) : null;
+        const savedUserImgs =
+          activeChatObj && Array.isArray(activeChatObj.messages)
+            ? activeChatObj.messages.filter((m) => m.role === 'user').map((m) => m.images || [])
+            : [];
 
-        if ((hasPendingImages || hasHistoryMarkers) && Array.isArray(parsed.messages)) {
-          // Upgrade any historical user turns containing [USER_IMAGE:...] markers
+        const hasHistoryImages =
+          savedUserImgs.some((arr) => Array.isArray(arr) && arr.length > 0) ||
+          (Array.isArray(parsed.messages) &&
+            parsed.messages.some((m) => typeof m.content === 'string' && m.content.includes('[USER_IMAGE:')));
+
+        if ((hasPendingImages || hasHistoryImages) && Array.isArray(parsed.messages)) {
+          let userTurnIdx = 0;
           for (let i = 0; i < parsed.messages.length; i++) {
             if (parsed.messages[i].role === 'user') {
-              const isLastUser =
-                i === parsed.messages.map((m) => m.role).lastIndexOf('user');
+              const isLastUser = i === parsed.messages.map((m) => m.role).lastIndexOf('user');
+              const turnSavedImgs = savedUserImgs[userTurnIdx] || [];
+              const extraImgs = isLastUser && hasPendingImages ? pendingVisionAttachments : turnSavedImgs;
               parsed.messages[i].content = upgradeMessageContentWithMarkers(
                 parsed.messages[i].content,
-                isLastUser && hasPendingImages ? pendingVisionAttachments : []
+                extraImgs
               );
+              userTurnIdx++;
             }
           }
 
@@ -6415,10 +6424,39 @@ promptInput?.addEventListener('input', updateSendButtonState);
             if (currentChat && Array.isArray(currentChat.messages)) {
               for (let j = currentChat.messages.length - 1; j >= 0; j--) {
                 if (currentChat.messages[j].role === 'user') {
-                  const markers = pendingVisionAttachments.map((a) => `[USER_IMAGE:${a.dataUrl}]`).join(' ');
-                  if (!String(currentChat.messages[j].content || '').includes('[USER_IMAGE:')) {
-                    currentChat.messages[j].content = `${markers}\n${currentChat.messages[j].content}`;
-                    if (typeof saveChats === 'function') saveChats();
+                  const existingImgs = Array.isArray(currentChat.messages[j].images) ? currentChat.messages[j].images : [];
+                  if (existingImgs.length === 0) {
+                    currentChat.messages[j].images = pendingVisionAttachments.map((a) => ({
+                      name: a.name || 'image.png',
+                      dataUrl: a.dataUrl,
+                    }));
+                  }
+                  // Strip any accidental raw [USER_IMAGE:...] text from content
+                  currentChat.messages[j].content = String(currentChat.messages[j].content || '')
+                    .replace(/\[USER_IMAGE:[^\]]+\]\s*/g, '')
+                    .trim();
+                  if (typeof saveChats === 'function') saveChats();
+
+                  // Immediately render clean thumbnail in the active user bubble instead of raw base64
+                  const userBubbles = document.querySelectorAll('.message-row.user .message-content');
+                  const lastBubble = userBubbles[userBubbles.length - 1];
+                  if (lastBubble) {
+                    lastBubble.innerHTML = lastBubble.innerHTML.replace(/\[USER_IMAGE:[^\]]+\](?:<br\s*\/?>|\s)*/gi, '');
+                    if (!lastBubble.querySelector('.user-msg-attachments')) {
+                      const gallery = document.createElement('div');
+                      gallery.className = 'user-msg-attachments';
+                      currentChat.messages[j].images.forEach((img) => {
+                        const imgEl = document.createElement('img');
+                        imgEl.src = img.dataUrl || img;
+                        imgEl.alt = img.name || 'Sent image';
+                        imgEl.style.maxWidth = '240px';
+                        imgEl.style.borderRadius = '10px';
+                        imgEl.style.display = 'block';
+                        imgEl.style.marginBottom = '8px';
+                        gallery.appendChild(imgEl);
+                      });
+                      lastBubble.insertBefore(gallery, lastBubble.firstChild);
+                    }
                   }
                   break;
                 }
@@ -6442,4 +6480,35 @@ promptInput?.addEventListener('input', updateSendButtonState);
 
     return prevFetch(input, init);
   };
+})();
+// Clean up any raw [USER_IMAGE:...] strings in existing chat bubbles on render
+(function cleanRawUserImageMarkers() {
+  function scrubMarkers() {
+    document.querySelectorAll('.message-row.user .message-content').forEach((el) => {
+      if (!el.innerHTML.includes('[USER_IMAGE:')) return;
+      const urls = [];
+      el.innerHTML = el.innerHTML.replace(/\[USER_IMAGE:(data:image\/[^;\]]+;base64,[^\]]+)\](?:<br\s*\/?>|\s)*/gi, (_m, url) => {
+        urls.push(url);
+        return '';
+      });
+      if (urls.length > 0 && !el.querySelector('.user-msg-attachments')) {
+        const gallery = document.createElement('div');
+        gallery.className = 'user-msg-attachments';
+        urls.forEach((src) => {
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = 'Sent image';
+          img.style.maxWidth = '240px';
+          img.style.borderRadius = '10px';
+          img.style.display = 'block';
+          img.style.marginBottom = '8px';
+          gallery.appendChild(img);
+        });
+        el.insertBefore(gallery, el.firstChild);
+      }
+    });
+  }
+  const obs = new MutationObserver(() => scrubMarkers());
+  obs.observe(document.body, { childList: true, subtree: true });
+  scrubMarkers();
 })();
