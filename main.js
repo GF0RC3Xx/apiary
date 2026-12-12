@@ -5823,7 +5823,15 @@ promptInput?.addEventListener('input', updateSendButtonState);
       return prevFetch(input, init);
     }
 
-    const bridgedUrl = `${workerBase}/?url=${encodeURIComponent(rawUrl)}`;
+    // Use Apiary's built-in proxy helper if present, otherwise match path/query Worker style
+    const bridgedUrl =
+      typeof window.buildProxiedUrl === 'function'
+        ? window.buildProxiedUrl(rawUrl)
+        : typeof applyWorkerProxy === 'function'
+          ? applyWorkerProxy(rawUrl)
+          : `${workerBase}/?url=${encodeURIComponent(rawUrl)}`;
+
+    console.log('[Bansos Gratis Bridge]', { target: rawUrl, bridged: bridgedUrl });
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
     headers.set('X-Target-URL', rawUrl);
 
