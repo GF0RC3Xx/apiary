@@ -5716,3 +5716,126 @@ promptInput?.addEventListener('input', updateSendButtonState);
     return prevFetch(input, init);
   };
 })();
+// ============================================================================
+// BANSOS GRATIS PROVIDER + CLOUDFLARE WORKER BRIDGE
+// ============================================================================
+(function installBansosGratisProvider() {
+  const DEFAULT_WORKER_BRIDGE = 'https://apiary-cors.app2013.workers.dev';
+  const DEFAULT_BANSOS_URL = 'https://api.bansos.gratis/v1';
+
+  // If you already tested Bansos Gratis in "Custom", inherit that URL automatically
+  let detectedUrl = DEFAULT_BANSOS_URL;
+  if (typeof providers === 'object' && providers?.custom?.baseUrl) {
+    const customUrl = String(providers.custom.baseUrl).trim();
+    if (customUrl && !customUrl.includes('localhost') && !customUrl.includes('127.0.0.1')) {
+      detectedUrl = customUrl.replace(/\/+$/, '');
+    }
+  }
+
+  const BANSOS_DEFAULT_MODELS = [
+    {
+      id: 'gemini-4-carbon',
+      name: 'Gemini 4 Carbon (Bansos Gratis)',
+      price: '$0/1M',
+      free: true,
+      isChat: true,
+    },
+  ];
+
+  // 1. Register Bansos Gratis preset
+  if (typeof PROVIDER_PRESETS !== 'undefined') {
+    PROVIDER_PRESETS.bansos_gratis = {
+      id: 'bansos_gratis',
+      name: 'Bansos Gratis',
+      defaultUrl: detectedUrl,
+      placeholder: 'Optional API key (leave blank if keyless)',
+      keyPlaceholder: 'Optional API key (leave blank if keyless)',
+      noKeyRequired: true,
+      useWorkerProxy: true,
+      defaultModels: BANSOS_DEFAULT_MODELS,
+    };
+  }
+
+  // 2. Register provider entry & persist
+  if (typeof providers === 'object' && providers) {
+    if (!providers.bansos_gratis) {
+      providers.bansos_gratis = {
+        id: 'bansos_gratis',
+        name: 'Bansos Gratis',
+        baseUrl: detectedUrl,
+        apiKey: providers.custom?.apiKey || '',
+        enabled: true,
+        useProxy: true,
+        models: BANSOS_DEFAULT_MODELS,
+      };
+    } else {
+      providers.bansos_gratis.name = 'Bansos Gratis';
+      providers.bansos_gratis.enabled = true;
+      providers.bansos_gratis.useProxy = true;
+      if (!providers.bansos_gratis.baseUrl) {
+        providers.bansos_gratis.baseUrl = detectedUrl;
+      }
+      if (!Array.isArray(providers.bansos_gratis.models) || providers.bansos_gratis.models.length === 0) {
+        providers.bansos_gratis.models = BANSOS_DEFAULT_MODELS;
+      }
+    }
+
+    if (typeof saveProviders === 'function') saveProviders();
+    if (typeof renderModelSelector === 'function') renderModelSelector();
+    if (typeof updateConnectedCount === 'function') updateConnectedCount();
+  }
+
+  // Allow keyless requests for Bansos Gratis
+  if (typeof window.isProviderConfigured === 'function') {
+    const prevCheck = window.isProviderConfigured;
+    window.isProviderConfigured = function (providerId) {
+      if (providerId === 'bansos_gratis') return true;
+      return prevCheck(providerId);
+    };
+  }
+
+  // Resolve active Cloudflare Worker URL from Apiary settings or default
+  function getWorkerBridgeBase() {
+    const saved =
+      localStorage.getItem('apiary_worker_proxy_url') ||
+      localStorage.getItem('workerProxyUrl') ||
+      (typeof workerProxyUrl === 'string' ? workerProxyUrl : '') ||
+      document.getElementById('workerProxyInput')?.value ||
+      DEFAULT_WORKER_BRIDGE;
+    return String(saved || DEFAULT_WORKER_BRIDGE).trim().replace(/\/+$/, '');
+  }
+
+  // 3. Intercept Bansos Gratis requests and route them through the Cloudflare Worker Bridge
+  const prevFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const rawUrl = typeof input === 'string' ? input : input?.url || '';
+    const bansosBase = String(providers?.bansos_gratis?.baseUrl || detectedUrl)
+      .trim()
+      .replace(/\/+$/, '');
+
+    if (!bansosBase || !rawUrl.startsWith(bansosBase)) {
+      return prevFetch(input, init);
+    }
+
+    const workerBase = getWorkerBridgeBase();
+    // Avoid double-wrapping if Apiary's global proxy already wrapped it
+    if (rawUrl.startsWith(workerBase)) {
+      return prevFetch(input, init);
+    }
+
+    const bridgedUrl = `${workerBase}/?url=${encodeURIComponent(rawUrl)}`;
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    headers.set('X-Target-URL', rawUrl);
+
+    // Strip empty Bearer header if keyless so strict gateways don't reject "Bearer "
+    const auth = headers.get('Authorization');
+    if (auth && /^Bearer\s*$/i.test(auth.trim())) {
+      headers.delete('Authorization');
+    }
+
+    return prevFetch(bridgedUrl, {
+      ...init,
+      headers,
+    });
+  };
+})();
